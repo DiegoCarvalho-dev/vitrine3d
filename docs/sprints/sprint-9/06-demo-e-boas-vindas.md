@@ -11,6 +11,10 @@ Para mostrar o produto (portfólio e primeiro corretor do piloto), falta uma dem
 - [ ] Página inicial com o link da demo e um vídeo ou GIF curto do tour
 - [ ] Roteiro de apresentação de 2 minutos em `docs/` (o que mostrar e em que ordem)
 
+Da revisão (`docs/06`, aprovada em 04/12/2026):
+- [ ] Página inicial sem o aviso "Em construção"; o botão "Ver em 3D" abre a demo
+- [ ] A demo tem foto de capa
+
 ## Arquivos envolvidos
 `supabase/seed/residencial-demo.json`, `scripts/seed/*`, `src/app/(painel)/painel/page.tsx`, `src/app/page.tsx`, `docs/07-roteiro-da-demo.md` (novo)
 
