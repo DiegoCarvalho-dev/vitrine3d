@@ -14,6 +14,10 @@ O usuário acha o prédio 3D do tour mais feio que a ilustração da home. É a 
 ## Referências
 - Planpoint e CuEngine: fachada estilizada, unidades em destaque por cor
 
+Da revisão (`docs/06`, aprovada em 04/12/2026):
+- [ ] **T8** Legenda de cores pequena sobre o 3D; tocar em "disponíveis" filtra
+- [ ] **T1** O prédio aparece na primeira tela (junto com a #113)
+
 ## Arquivos envolvidos
 `src/components/three/BuildingPreview.tsx`, `src/app/e/[slug]/tour-building.tsx`, `src/app/lab/3d`, `tests/{tour,lab-3d}.spec.ts`
 

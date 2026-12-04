@@ -1,6 +1,6 @@
 # 06 – Referências do mercado e revisão visual (issue #111)
 
-> Pesquisa e revisão feitas em dezembro/2026. **Status: aguardando a aprovação do usuário.** Depois de aprovada, a lista vira o conteúdo das issues #113 (tour) e #114 (painel).
+> Pesquisa e revisão feitas em dezembro/2026. **Status: lista aprovada pelo usuário em 04/12/2026** (urgentes, tour, painel e efeitos nas outras issues). Os itens estão nas issues #113 (tour) e #114 (painel). As ideias fora do escopo continuam sem decisão e **não** entram.
 
 ## Resumo em 30 segundos
 
@@ -79,7 +79,7 @@ Prints de dezembro/2026 (dados de demonstração e de teste).
 
 | ID | Problema | Proposta |
 |---|---|---|
-| **U1** | **Site publicado fora do ar:** o projeto Supabase gratuito foi **pausado** por falta de uso; o tour respondia erro 500 | Reativar no painel do Supabase. Para não repetir antes do piloto: uma tarefa agendada (GitHub Actions) que abre o tour a cada poucos dias, ou o plano pago quando houver corretor usando |
+| **U1** ✅ banco reativado em 04/12 | **Site publicado fora do ar:** o projeto Supabase gratuito foi **pausado** por falta de uso; o tour respondia erro 500 | Reativar no painel do Supabase. Para não repetir antes do piloto: uma tarefa agendada (GitHub Actions) que abre o tour a cada poucos dias, ou o plano pago quando houver corretor usando |
 | **U2** | Erros aparecem em **inglês e sem a nossa cara** ("This page couldn't load", "404 This page could not be found"): ![Erro na produção](img/06/producao-erro.webp) | Páginas próprias de erro e "não encontrado", em português, com botão para tentar de novo ou falar com o corretor |
 
 ## Tour público (vai para a #113)
@@ -118,7 +118,7 @@ Prioridade: **A** = fazer primeiro · **B** = fazer na sprint · **C** = se sobr
 - **#112 (prédio mais bonito):** incluir a legenda de cores (T8) e garantir que o prédio apareça na primeira tela (T1).
 - **#116 (demo e boas-vindas):** a **página inicial** ainda diz "Em construção. A primeira demonstração sai em breve" e o botão "Ver em 3D" só mostra um aviso. Ligar à demo. A demo precisa de **foto de capa**.
 
-## Ideias para decidir (fora do escopo aprovado)
+## Ideias sem decisão (fora do escopo aprovado)
 
 Não entram sem o seu "sim":
 
