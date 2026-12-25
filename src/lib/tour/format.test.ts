@@ -5,6 +5,7 @@ import {
   deliveryLabel,
   lowestPublicPrice,
   statusCounts,
+  creciLabel,
 } from "./format";
 
 describe("textos do tour", () => {
@@ -48,5 +49,16 @@ describe("textos do tour", () => {
     expect(
       lowestPublicPrice([{ preco_publico: null, status: "disponivel" }]),
     ).toBeNull();
+  });
+});
+
+describe("creciLabel (#113)", () => {
+  it("não repete a palavra quando o corretor já escreveu CRECI", () => {
+    expect(creciLabel("CRECI-SP 123456")).toBe("CRECI-SP 123456");
+    expect(creciLabel("creci 123456-F")).toBe("creci 123456-F");
+  });
+
+  it("acrescenta CRECI quando vem só o número", () => {
+    expect(creciLabel(" 123456-F ")).toBe("CRECI 123456-F");
   });
 });

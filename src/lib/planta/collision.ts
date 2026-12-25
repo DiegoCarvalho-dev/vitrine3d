@@ -147,8 +147,9 @@ function freeSpotNear(
 
 /**
  * Where the walk starts: just inside the front door (a door on an exterior
- * wall), facing in. Without one, in the middle of the living room (or the
- * first room). `facing` is the direction on the plan.
+ * wall). Without one, in the middle of the living room (or the first room).
+ * `facing` (on the plan) looks at the most open space, so the first
+ * impression is the room, not a wall (#113).
  */
 export function startPoint(
   rooms: readonly DoorRoom[],
@@ -179,8 +180,10 @@ export function startPoint(
         mid[0] + normal[0] * 0.8,
         mid[1] + normal[1] * 0.8,
       ];
-      if (isInside(room.points, inward))
-        return { at: freeSpotNear(inward, walls, boxes), facing: normal };
+      if (isInside(room.points, inward)) {
+        const at = freeSpotNear(inward, walls, boxes);
+        return { at, facing: widestView(at, walls) };
+      }
     }
   }
   const living =

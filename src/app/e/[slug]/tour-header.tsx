@@ -1,4 +1,5 @@
 import { getPublicEnv } from "@/lib/env";
+import { creciLabel } from "@/lib/tour/format";
 import type { TourData } from "@/lib/tour/queries";
 import { publicImageUrl } from "@/lib/validacoes/midia";
 import { DEFAULT_BRAND_COLOR, HEX_COLOR } from "@/lib/validacoes/perfil";
@@ -33,7 +34,7 @@ export function TourHeader({ broker }: { broker: TourData["broker"] }) {
         )}
         {broker?.creci && (
           <span className="text-sm text-muted-foreground">
-            CRECI {broker.creci}
+            {creciLabel(broker.creci)}
           </span>
         )}
       </div>

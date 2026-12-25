@@ -53,3 +53,12 @@ export function lowestPublicPrice(
     .map((u) => u.preco_publico as number);
   return prices.length ? Math.min(...prices) : null;
 }
+
+/**
+ * The CRECI as the broker typed it; "CRECI" is added only when missing
+ * ("CRECI-SP 123" must not become "CRECI CRECI-SP 123", issue #113).
+ */
+export function creciLabel(creci: string): string {
+  const value = creci.trim();
+  return /^creci/i.test(value) ? value : `CRECI ${value}`;
+}

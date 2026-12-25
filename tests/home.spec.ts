@@ -36,3 +36,17 @@ test.describe("Página inicial", () => {
     ).toBeVisible();
   });
 });
+
+test("endereço que não existe mostra a página em português (#113)", async ({
+  page,
+}) => {
+  const response = await page.goto("/nao-existe");
+
+  expect(response?.status()).toBe(404);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Página não encontrada" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Ir para o início" }),
+  ).toBeVisible();
+});

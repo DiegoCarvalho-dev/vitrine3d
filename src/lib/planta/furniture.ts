@@ -49,9 +49,9 @@ type Spec = {
   parts: (w: number, d: number) => Part[];
 };
 
-const WOOD = "#7a5a3c";
-const LIGHT_WOOD = "#c8ad8a";
-const FABRIC = "#8a9aa6";
+const WOOD = "#8a6440";
+const LIGHT_WOOD = "#d3b189";
+const FABRIC = "#6f8f96";
 const SHEET = "#cfdbe6"; // light blue: reads as a bed against white walls
 const WHITE = "#f2f2f0";
 const STEEL = "#c9cdd1";

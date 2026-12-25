@@ -41,6 +41,7 @@ export function LeadForm({
   projectName,
   brokerName,
   brokerPhone,
+  brokerPhoto,
   unit,
   origin,
 }: {
@@ -48,6 +49,8 @@ export function LeadForm({
   projectName: string;
   brokerName: string;
   brokerPhone: string | null | undefined;
+  /** Who will answer: shown here, the only broker card of the page (#113). */
+  brokerPhoto?: string | null;
   unit?: { id: string; number: string } | null;
   /** ?utm_source of the link (where the visitor came from). */
   origin: string | null;
@@ -126,15 +129,27 @@ export function LeadForm({
       aria-labelledby="lead-title"
       data-testid="lead-form"
     >
-      <div>
-        <h2 id="lead-title" className="font-heading text-xl font-semibold">
-          Tenho interesse
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {unit
-            ? `Deixe seu contato para saber mais sobre a unidade ${unit.number}.`
-            : "Deixe seu contato e o corretor fala com você."}
-        </p>
+      <div className="flex items-center gap-4">
+        {brokerPhoto && (
+          // eslint-disable-next-line @next/next/no-img-element -- already compressed WebP
+          <img
+            src={brokerPhoto}
+            alt=""
+            loading="lazy"
+            className="size-14 shrink-0 rounded-full object-cover"
+          />
+        )}
+        <div>
+          <h2 id="lead-title" className="font-heading text-xl font-semibold">
+            Tenho interesse
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {unit
+              ? `Deixe seu contato para saber mais sobre a unidade ${unit.number}. `
+              : "Deixe seu contato. "}
+            {brokerName} fala com você.
+          </p>
+        </div>
       </div>
 
       <FormField id="lead-name" label="Nome" error={errors.name?.message}>

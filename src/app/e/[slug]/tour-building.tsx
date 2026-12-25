@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -324,15 +325,13 @@ export function TourBuilding({
         units={units}
         bedroomOptions={bedroomOptions}
         maxFloor={floors}
-      />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <label htmlFor="tour-floor" className="text-sm font-medium">
+      >
+        <label htmlFor="tour-floor" className="sr-only">
           Ver andar
         </label>
         <NativeSelect
           id="tour-floor"
-          className="h-10 w-44 md:h-8"
+          className="h-11 w-40 md:h-8"
           ref={floorSelectRef}
           value={cutFloor ?? ""}
           onChange={(event) =>
@@ -348,25 +347,28 @@ export function TourBuilding({
             </option>
           ))}
         </NativeSelect>
-        {cutFloor !== null && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              changeFloor(null);
-              floorSelectRef.current?.focus();
-            }}
-          >
-            Ver o prédio inteiro
-          </Button>
-        )}
-      </div>
+      </TourFilters>
+
+      {cutFloor !== null && (
+        <Button
+          variant="ghost"
+          className="h-11 self-start md:h-8"
+          onClick={() => {
+            changeFloor(null);
+            floorSelectRef.current?.focus();
+          }}
+        >
+          Ver o prédio inteiro
+        </Button>
+      )}
 
       <div
         role="region"
         aria-label={`Prédio com ${floors} andares e ${unitsPerFloor} unidades por andar${cutFloor ? `, mostrando o ${cutFloor}º andar visto de cima` : ""}. Toque numa unidade ou use a lista "Escolher unidade" para abrir a ficha.`}
         ref={regionRef}
-        className="relative h-[60svh] max-h-[34rem] min-h-80 w-full overflow-hidden rounded-md"
+        // Desktop: what is left of the screen under the header, so the whole
+        // building shows without scrolling (T1).
+        className="relative h-[60svh] max-h-[34rem] min-h-80 w-full overflow-hidden rounded-md md:h-[calc(100svh-20rem)]"
         data-testid="tour-building-3d"
         data-cut-floor={cutFloor ?? ""}
         data-entering={entering ? "true" : undefined}
@@ -436,7 +438,7 @@ export function TourBuilding({
                         onlyAvailable: !filters.onlyAvailable,
                       })
                     }
-                    className="flex min-h-7 items-center gap-1.5 rounded-full px-2 font-medium transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:bg-foreground/85"
+                    className="relative flex min-h-7 items-center gap-1.5 rounded-full px-2 font-medium transition-colors after:absolute after:inset-x-0 after:-inset-y-2 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:bg-foreground/85"
                   >
                     {dot}
                     {label}
@@ -469,7 +471,7 @@ export function TourBuilding({
         <NativeSelect
           id="tour-unit"
           ref={unitSelectRef}
-          className="h-10 w-36 md:h-8"
+          className="h-11 w-36 md:h-8"
           value={selected?.number ?? ""}
           onChange={(event) => {
             const unit = byNumber.get(event.target.value);
@@ -510,7 +512,7 @@ export function TourBuilding({
           className="flex flex-col gap-4 rounded-lg border bg-card p-4"
           data-testid="tour-unit-sheet"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-3">
             <div>
               <h3
                 id="unit-sheet-title"
@@ -518,18 +520,27 @@ export function TourBuilding({
               >
                 Unidade {selectedUnit.numero}
               </h3>
-              <p className="text-sm text-muted-foreground">
-                {selectedUnit.andar}º andar
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                {selectedUnit.andar}º andar ·
+                <span
+                  aria-hidden
+                  className="size-3 rounded-sm"
+                  style={{ background: `var(--status-${selectedUnit.status})` }}
+                />
+                {STATUS_LABEL[selectedUnit.status]}
               </p>
             </div>
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <span
-                aria-hidden
-                className="size-3 rounded-sm"
-                style={{ background: `var(--status-${selectedUnit.status})` }}
-              />
-              {STATUS_LABEL[selectedUnit.status]}
-            </span>
+            <Button
+              variant="ghost"
+              aria-label="Fechar"
+              className="-mt-2 -mr-2 size-11"
+              onClick={() => {
+                selectUnit(null);
+                unitSelectRef.current?.focus();
+              }}
+            >
+              <X aria-hidden />
+            </Button>
           </div>
 
           <p
@@ -558,7 +569,7 @@ export function TourBuilding({
             {/* Inside the unit in 3D (#52), keeping the filters for the way back. */}
             <Link
               href={insideHref}
-              className={buttonVariants()}
+              className={buttonVariants({ className: "h-11 px-5 md:h-9" })}
               onClick={(event) => {
                 // With the 3D on screen: fly in first (~1 s), then the page.
                 // Without it, or with "reduce motion": straight to the page.
@@ -588,19 +599,13 @@ export function TourBuilding({
             </Link>
             <Link
               href={`${pathname}/u/${encodeURIComponent(selectedUnit.numero)}#interesse`}
-              className={buttonVariants({ variant: "outline" })}
+              className={buttonVariants({
+                variant: "link",
+                className: "h-11 md:h-9",
+              })}
             >
               Tenho interesse
             </Link>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                selectUnit(null);
-                unitSelectRef.current?.focus();
-              }}
-            >
-              Fechar
-            </Button>
           </div>
         </section>
       )}

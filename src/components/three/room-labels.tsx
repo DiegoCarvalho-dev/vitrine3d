@@ -211,7 +211,10 @@ export function RoomLabels({
                 : "bg-white/95 text-foreground ring-black/10 hover:bg-white"
             }`}
           >
-            <span className="block truncate font-medium">{room.name}</span>
+            {/* Up to two lines: long names aren't cut off (T10). */}
+            <span className="line-clamp-2 font-medium break-words">
+              {room.name}
+            </span>
             <span data-area className="block tabular-nums opacity-75">
               {formatDecimal(room.area)} m²
             </span>

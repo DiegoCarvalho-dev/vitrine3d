@@ -13,8 +13,11 @@ import {
 import { MathUtils, type Vector3 } from "three";
 
 import { blockingSegments, startPoint } from "@/lib/planta/collision";
-import { bounds } from "@/lib/planta/geometry";
+import { planFurniture } from "@/lib/planta/furniture";
+import { bounds, isInside } from "@/lib/planta/geometry";
 import { walkGrid } from "@/lib/planta/path";
+import { formatDecimal } from "@/lib/validacoes/numero";
+import type { Point } from "@/lib/validacoes/planta";
 
 import { AdaptiveQuality } from "./adaptive-quality";
 
@@ -38,6 +41,12 @@ export type ViewMode = "top" | "walk";
 const TILT = MathUtils.degToRad(28); // from straight down
 
 export type ViewerRoom = ModelRoom & LabelRoom;
+
+/** The room chosen by name; `seq` tells a new tap on the same room. */
+export type GoTo = { id: string; seq: number };
+
+/** How long the instruction stays over the 3D. */
+const HINT_MS = 8_000;
 
 type Touch = {
   id: number;
@@ -98,6 +107,7 @@ export function UnitViewer({
   mode = "top",
   onWalk,
   ownsTouch = false,
+  goTo = null,
 }: {
   rooms: readonly ViewerRoom[];
   plan?: ModelPlan;
@@ -112,6 +122,8 @@ export function UnitViewer({
    * around), so the page below is still reachable on a phone.
    */
   ownsTouch?: boolean;
+  /** Walk mode: go to this room (chosen in the list under the 3D, #113). */
+  goTo?: GoTo | null;
 }) {
   const box = bounds(rooms.map((room) => room.points));
   const center: [number, number, number] = [
@@ -197,10 +209,43 @@ export function UnitViewer({
     if (!walking) frame.current?.removeAttribute("data-walk-ready");
     firstMode.current = false;
   }, [walking]);
-  const markWalkReady = useCallback(
-    () => frame.current?.setAttribute("data-walk-ready", "true"),
-    [],
+  const [ready, setReady] = useState(false);
+  const markWalkReady = useCallback(() => {
+    frame.current?.setAttribute("data-walk-ready", "true");
+    setReady(true);
+  }, []);
+
+  // Where the visitor is ("Sala · 20 m²"), updated while walking (#113).
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const roomAt = useCallback(
+    (at: Point) => rooms.find((r) => isInside(r.points, at))?.id ?? null,
+    [rooms],
   );
+  const here = rooms.find((r) => r.id === roomId) ?? null;
+
+  // A room chosen by name: the walk goes to a free spot inside it.
+  const handled = useRef(0);
+  useEffect(() => {
+    if (!goTo || goTo.seq === handled.current || !grid) return;
+    handled.current = goTo.seq;
+    const room = rooms.find((r) => r.id === goTo.id);
+    if (!room) return;
+    const obstacles = planFurniture(rooms, plan)
+      .filter((piece) => piece.blocks)
+      .map((piece) => piece.footprint);
+    walkInput.goTo({ points: room.points, obstacles });
+  }, [goTo, grid, rooms, plan, walkInput]);
+
+  // The instruction fades after a while (it stays for screen readers).
+  const hintKey = `${mode}|${joystick}`;
+  const [hiddenHint, setHiddenHint] = useState<string | null>(null);
+  const hintRunning = !walking || ready;
+  useEffect(() => {
+    if (!hintRunning) return;
+    const timer = setTimeout(() => setHiddenHint(hintKey), HINT_MS);
+    return () => clearTimeout(timer);
+  }, [hintKey, hintRunning]);
+  const hintFade = `transition-opacity duration-700 ${hiddenHint === hintKey ? "opacity-0" : "opacity-100"}`;
 
   return (
     <div
@@ -273,8 +318,13 @@ export function UnitViewer({
         >
           <color attach="background" args={["#f2f1ee"]} />
           {walking && <AdaptiveQuality onChange={setDpr} />}
-          <hemisphereLight args={["#f4f6fa", "#b9b5ad", 1.8]} />
-          <directionalLight position={[6, 12, 8]} intensity={1.8} />
+          {/* Warm daylight: the wood and the walls look alive (#113). */}
+          <hemisphereLight args={["#fff8ee", "#c2b29a", 1.8]} />
+          <directionalLight
+            position={[6, 12, 8]}
+            intensity={1.9}
+            color="#fff0da"
+          />
           <UnitModel rooms={rooms} plan={plan} showCeiling={walking} />
           {walking && grid ? (
             <WalkControls
@@ -288,6 +338,8 @@ export function UnitViewer({
               // The 3D canvas shows up before the walk inside it listens:
               // this marks the moment it does (read by the e2e tests).
               onReady={markWalkReady}
+              roomAt={roomAt}
+              onRoom={setRoomId}
               // Where a tap-to-walk ended (read by the e2e tests).
               onArrive={(at) =>
                 frame.current?.setAttribute(
@@ -322,6 +374,16 @@ export function UnitViewer({
       )}
       {walking ? (
         <>
+          {here && (
+            <p
+              aria-live="polite"
+              data-testid="walk-room"
+              // Full screen has its own buttons on top: go below them.
+              className={`pointer-events-none absolute left-3 z-30 max-w-[calc(100%-1.5rem)] rounded-2xl bg-black/65 px-3 py-1.5 text-sm font-medium text-white tabular-nums ${ownsTouch ? "top-28" : "top-16"}`}
+            >
+              {here.name} · {formatDecimal(here.area)} m²
+            </p>
+          )}
           {isTouch && joystick && <WalkJoystick input={walkInput} />}
           {isTouch && (
             <button
@@ -332,13 +394,14 @@ export function UnitViewer({
                 walkInput.setMove(0, 0);
                 setJoystick((on) => !on);
               }}
-              className="absolute top-3 right-3 z-30 rounded-md bg-black/55 px-3 py-2 text-xs font-medium text-white"
+              className="absolute top-3 right-3 z-30 min-h-11 rounded-md bg-black/55 px-3 py-2 text-xs font-medium text-white"
             >
               {joystick ? "Esconder controle" : "Controle"}
             </button>
           )}
           <p
-            className={`pointer-events-none absolute right-3 bottom-3 z-30 rounded-md bg-black/55 px-2.5 py-1.5 text-xs text-white sm:left-auto sm:max-w-sm ${joystick ? "left-36" : "left-3"}`}
+            data-testid="walk-hint"
+            className={`pointer-events-none absolute right-3 bottom-3 z-30 rounded-md bg-black/55 px-2.5 py-1.5 text-xs text-white max-sm:right-20 sm:left-auto sm:max-w-sm ${joystick ? "left-36" : "left-3"} ${hintFade}`}
           >
             {isTouch
               ? joystick
@@ -348,12 +411,19 @@ export function UnitViewer({
           </p>
         </>
       ) : (
-        <RoomLabels
-          rooms={rooms}
-          selectedId={selectedId}
-          onSelect={onSelectRoom}
-          labels={labels}
-        />
+        <>
+          <RoomLabels
+            rooms={rooms}
+            selectedId={selectedId}
+            onSelect={onSelectRoom}
+            labels={labels}
+          />
+          <p
+            className={`pointer-events-none absolute right-3 bottom-3 left-3 z-30 rounded-md bg-black/55 px-2.5 py-1.5 text-center text-xs text-white max-sm:right-20 sm:left-auto ${hintFade}`}
+          >
+            Arraste para girar. Toque num cômodo para ver a descrição.
+          </p>
+        </>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 import type { Point } from "@/lib/validacoes/planta";
 
-import { collides, type Segment } from "./collision";
+import { BODY_RADIUS, collides, type Segment, widestView } from "./collision";
+import { isInside, labelPoint } from "./geometry";
 
 // "Tap on the floor to walk there" (issue #108): a path from where the
 // visitor is to the tapped spot, around walls (and furniture), through the
@@ -149,4 +150,81 @@ export function findPath(
     k = far + 1;
   }
   return smooth;
+}
+
+/**
+ * The same grid with only the cells connected to `from` marked as free
+ * (same steps as findPath). A room with no way in has none of them.
+ */
+export function reachableFrom(grid: WalkGrid, from: Point): WalkGrid {
+  const { cols, rows, free } = grid;
+  const reached = new Uint8Array(cols * rows);
+  const [sc, sr] = cellOf(grid, from);
+  const queue = [sr * cols + sc];
+  reached[queue[0]] = 1;
+  for (let head = 0; head < queue.length; head++) {
+    const c = queue[head] % cols;
+    const r = (queue[head] - c) / cols;
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        const nc = c + dc;
+        const nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+        const n = nr * cols + nc;
+        if (reached[n] || !free[n]) continue;
+        // No cutting wall corners on a diagonal step.
+        if (dc && dr && (!free[r * cols + nc] || !free[nr * cols + c]))
+          continue;
+        reached[n] = 1;
+        queue.push(n);
+      }
+  }
+  return { ...grid, free: reached };
+}
+
+/**
+ * Arriving in a room, where to look: its own longest side, measured against
+ * the room's walls only, so the view doesn't go out through the door.
+ */
+export function roomFacing(spot: Point, points: readonly Point[]): Point {
+  return widestView(
+    spot,
+    points.map((a, i) => ({ a, b: points[(i + 1) % points.length] })),
+  );
+}
+
+/** A rectangle on the floor the visitor can't stand in (furniture). */
+export type Obstacle = { x: number; y: number; width: number; depth: number };
+
+/**
+ * Where to stand in a room (#113, "tap the room's name to go there"): the
+ * free cell of the room closest to its label point, never inside furniture.
+ * null when the room has no free cell.
+ */
+export function roomSpot(
+  grid: WalkGrid,
+  points: readonly Point[],
+  obstacles: readonly Obstacle[] = [],
+): Point | null {
+  const target = labelPoint(points);
+  let best: Point | null = null;
+  let bestDistance = Infinity;
+  for (let r = 0; r < grid.rows; r++)
+    for (let c = 0; c < grid.cols; c++) {
+      if (!grid.free[r * grid.cols + c]) continue;
+      const p = centerOf(grid, c, r);
+      const distance = Math.hypot(p[0] - target[0], p[1] - target[1]);
+      if (distance >= bestDistance || !isInside(points, p)) continue;
+      const covered = obstacles.some(
+        (o) =>
+          p[0] > o.x - BODY_RADIUS &&
+          p[0] < o.x + o.width + BODY_RADIUS &&
+          p[1] > o.y - BODY_RADIUS &&
+          p[1] < o.y + o.depth + BODY_RADIUS,
+      );
+      if (covered) continue;
+      best = p;
+      bestDistance = distance;
+    }
+  return best;
 }
