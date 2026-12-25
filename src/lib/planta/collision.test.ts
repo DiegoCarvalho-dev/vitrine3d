@@ -146,7 +146,7 @@ describe("colisão do modo caminhar", () => {
     expect(step(stuck, [0, -0.05], tightWalls)[1]).toBeCloseTo(0.9);
   });
 
-  it("começa na porta de entrada, virado para dentro", () => {
+  it("começa na porta de entrada, olhando para o espaço aberto de dentro", () => {
     const tipoA = seed.tipologias[0];
     const seedRooms: DoorRoom[] = tipoA.comodos.map((c, i) => ({
       id: `${i}`,
@@ -159,11 +159,14 @@ describe("colisão do modo caminhar", () => {
       janelas: { de: Point; ate: Point; peitoril: number; altura: number }[];
     };
     const { at, facing } = startPoint(seedRooms, plan);
-    // Entrada em x = 0 (y 3 a 3,9), na sala: começa dentro, olhando para +x.
+    // Entrada em x = 0 (y 3 a 3,9), na sala: começa dentro, olhando para o
+    // lado mais aberto, nunca de volta para a porta (+x é para dentro).
     const sala = seedRooms.find((r) => r.type === "sala")!;
     expect(isInside(sala.points, at)).toBe(true);
-    expect(facing[0]).toBeCloseTo(1);
-    expect(collides(at, blockingSegments(seedRooms, plan))).toBe(false);
+    const blocking = blockingSegments(seedRooms, plan);
+    expect(facing[0]).toBeGreaterThan(0.5);
+    expect(rayDistance(at, facing, blocking)).toBeGreaterThan(3);
+    expect(collides(at, blocking)).toBe(false);
   });
 
   it("sem porta de entrada: começa no meio da sala, olhando para o espaço livre", () => {

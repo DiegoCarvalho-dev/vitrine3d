@@ -1,4 +1,5 @@
-import { expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page } from "@playwright/test";
 
 import {
   createBuilding,
@@ -7,6 +8,14 @@ import {
   querySql,
   runSql,
 } from "./fixtures";
+
+/** Accessibility violations (WCAG 2 A/AA) on the screen as it is. */
+async function axeViolations(page: Page) {
+  const result = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  return result.violations.map((v) => `${v.id}: ${v.help}`);
+}
 
 // Inside the unit (issues #52 and #50). Prédio 2 × 2 montado no banco:
 // a 101 tem planta (sala + quarto) e preço público; a 102 não tem tipologia;
@@ -68,6 +77,7 @@ test.describe("Tour da unidade /e/[slug]/u/[numero]", () => {
     await expect(
       anon.getByTestId("tour-building-3d").locator("canvas"),
     ).toBeVisible({ timeout: 30_000 });
+    expect(await axeViolations(anon)).toEqual([]);
     await anon
       .getByTestId("tour-unit-sheet")
       .getByRole("link", { name: "Ver por dentro" })
@@ -82,6 +92,10 @@ test.describe("Tour da unidade /e/[slug]/u/[numero]", () => {
     });
     // A unidade abre por dentro (#110); a vista de cima fica a um toque.
     await expect(anon.locator('[data-mode="walk"]')).toBeVisible();
+    // Sem porta de entrada, começa na sala, e a etiqueta diz onde está (#113).
+    await expect(anon.getByTestId("walk-room")).toHaveText("Sala · 20 m²", {
+      timeout: 30_000,
+    });
     await anon.getByRole("button", { name: "Voltar à vista de cima" }).click();
 
     // Vista de cima (#50): etiqueta por cômodo; tocar mostra a descrição.
@@ -156,6 +170,15 @@ test.describe("Tour da unidade /e/[slug]/u/[numero]", () => {
       await anon.keyboard.up("KeyW");
       await walkedEvent; // the step was sent as "caminhou"
     }
+    // Tocar no nome de um cômodo leva até ele (#113).
+    await anon
+      .getByRole("list", { name: "Cômodos" })
+      .getByRole("button", { name: "Quarto" })
+      .click();
+    await expect(anon.getByTestId("walk-room")).toHaveText("Quarto · 12 m²", {
+      timeout: 30_000,
+    });
+    expect(await axeViolations(anon)).toEqual([]);
     await anon.getByRole("button", { name: "Voltar à vista de cima" }).click();
     await expect(anon.locator('[data-mode="top"]')).toBeVisible();
     await expect(labels).toHaveCount(2);
@@ -337,6 +360,10 @@ test.describe("Tour da unidade /e/[slug]/u/[numero]", () => {
 
     // Unidade inexistente, número inválido e empreendimento em rascunho: 404.
     expect((await anon.goto(`/e/${slug}/u/999`))?.status()).toBe(404);
+    // Página em português, sem a tela padrão em inglês (#113).
+    await expect(
+      anon.getByRole("heading", { name: "Este tour não está disponível" }),
+    ).toBeVisible();
     expect((await anon.goto(`/e/${slug}/u/12345678901`))?.status()).toBe(404);
     // Espaço em volta e minúsculas ainda acham a unidade.
     expect((await anon.goto(`/e/${slug}/u/%20101%20`))?.status()).toBe(200);

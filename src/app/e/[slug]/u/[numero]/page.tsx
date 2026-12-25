@@ -111,34 +111,36 @@ export default async function UnitPage({ params, searchParams }: Props) {
     >
       <TourHeader broker={broker} />
       <VisitTracker projectId={project.id} unitId={unit.id} />
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-6">
+      <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-3 sm:gap-6 sm:py-6">
         <Link
           href={`/e/${slug}?${back}`}
-          className="self-start text-sm text-muted-foreground underline-offset-4 hover:underline"
+          className="-my-2 inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline-offset-4 hover:underline"
         >
           ← Voltar ao prédio
         </Link>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted-foreground">{project.nome}</p>
-            <h1 className="font-heading text-3xl font-bold tracking-tight font-stretch-semi-expanded">
+        {/* Name and price on one row, so the 3D starts high up (T5). */}
+        <div>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <h1 className="font-heading text-2xl font-bold tracking-tight font-stretch-semi-expanded sm:text-3xl">
               Unidade {unit.numero}
             </h1>
-            <p className="mt-1 flex items-center gap-2 text-sm">
-              {unit.andar}º andar ·
+            <p
+              className="text-xl font-semibold tabular-nums sm:text-2xl"
+              data-testid="unit-price"
+            >
+              {priceLabel(unit.preco_publico)}
+            </p>
+          </div>
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+            {project.nome} · {unit.andar}º andar ·
+            <span className="inline-flex items-center gap-1.5">
               <span
                 aria-hidden
                 className="size-3 rounded-sm"
                 style={{ background: `var(--status-${unit.status})` }}
               />
               {STATUS_LABEL[unit.status]}
-            </p>
-          </div>
-          <p
-            className="text-2xl font-semibold tabular-nums"
-            data-testid="unit-price"
-          >
-            {priceLabel(unit.preco_publico)}
+            </span>
           </p>
         </div>
 
@@ -177,6 +179,10 @@ export default async function UnitPage({ params, searchParams }: Props) {
             projectName={project.nome}
             brokerName={broker?.nome ?? "O corretor"}
             brokerPhone={broker?.whatsapp}
+            brokerPhoto={publicImageUrl(
+              getPublicEnv().NEXT_PUBLIC_SUPABASE_URL,
+              broker?.avatar_url,
+            )}
             unit={{ id: unit.id, number: unit.numero }}
             origin={utmSource(query.utm_source)}
           />

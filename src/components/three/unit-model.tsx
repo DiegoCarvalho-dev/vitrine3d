@@ -17,6 +17,7 @@ import type { FloorPlan, Point } from "@/lib/validacoes/planta";
 import { unitOpenings } from "@/lib/planta/doors";
 import { planFurniture } from "@/lib/planta/furniture";
 
+import { type Finish, FINISH, floorTexture } from "./floor-textures";
 import { Furniture } from "./furniture";
 import {
   buildWalls,
@@ -38,16 +39,18 @@ export type ModelRoom = {
 };
 
 const FLOOR_COLOR: Record<RoomType, string> = {
-  sala: "#c9a77c", // wood
-  quarto: "#c9a77c",
-  suite: "#c9a77c",
-  outro: "#c9a77c",
-  cozinha: "#d9d6cf", // tile
-  banheiro: "#cfd8dc",
-  lavanderia: "#d9d6cf",
-  varanda: "#b98b6e", // terracotta
+  sala: "#d6ae7e", // wood
+  quarto: "#cfa87c",
+  suite: "#cfa87c",
+  outro: "#d6ae7e",
+  cozinha: "#e3ddd2", // tile
+  banheiro: "#d3e0e4",
+  lavanderia: "#e3ddd2",
+  varanda: "#c58e6d", // terracotta
 };
-const WALL_COLOR = "#f4f1ec";
+const WALL_COLOR = "#f6f0e6";
+const BASEBOARD_COLOR = "#cdb99c";
+const BASEBOARD_HEIGHT = 0.08;
 
 function paint(geometry: BufferGeometry, hex: string) {
   const color = new Color(hex);
@@ -77,9 +80,16 @@ export function buildUnitGeometry(
   rooms: readonly ModelRoom[],
   { ceiling = false, plan }: { ceiling?: boolean; plan?: ModelPlan } = {},
 ) {
-  const floors = rooms.map((room) =>
-    paint(flatShape(room.points, 0), FLOOR_COLOR[room.type]),
-  );
+  // One mesh per floor finish (each has its own texture).
+  const floorParts: Record<Finish, BufferGeometry[]> = {
+    wood: [],
+    tile: [],
+    terracotta: [],
+  };
+  for (const room of rooms)
+    floorParts[FINISH[room.type]].push(
+      paint(flatShape(room.points, 0), FLOOR_COLOR[room.type]),
+    );
   // Built only when asked for (it's hidden in most views).
   const ceilings = ceiling
     ? rooms.map((room) => flatShape(room.points, room.height))
@@ -87,7 +97,7 @@ export function buildUnitGeometry(
   // Doors (saved or automatic, #49) and windows are holes in the walls.
   const openings = unitOpenings(rooms, plan);
   const half = WALL_THICKNESS / 2;
-  const walls = wallPieces(buildWalls(rooms), openings).map((piece) => {
+  const walls = wallPieces(buildWalls(rooms), openings).flatMap((piece) => {
     const [ax, ay] = piece.a;
     const [bx, by] = piece.b;
     const length = wallLength(piece);
@@ -107,7 +117,23 @@ export function buildUnitGeometry(
       (piece.bottom + piece.top) / 2,
       -((ay + by) / 2 + (by - ay) * shift),
     );
-    return paint(box, WALL_COLOR);
+    const parts = [paint(box, WALL_COLOR)];
+    // A baseboard along the pieces that reach the floor: gives depth.
+    if (piece.bottom === 0) {
+      const base = new BoxGeometry(
+        length + growA + growB,
+        BASEBOARD_HEIGHT,
+        WALL_THICKNESS + 0.02,
+      );
+      base.rotateY(Math.atan2(by - ay, bx - ax));
+      base.translate(
+        (ax + bx) / 2 + (bx - ax) * shift,
+        BASEBOARD_HEIGHT / 2,
+        -((ay + by) / 2 + (by - ay) * shift),
+      );
+      parts.push(paint(base, BASEBOARD_COLOR));
+    }
+    return parts;
   });
   const merge = (parts: BufferGeometry[]) => {
     if (!parts.length) return null;
@@ -117,7 +143,10 @@ export function buildUnitGeometry(
     return merged;
   };
   return {
-    floor: merge(floors),
+    floors: (Object.keys(floorParts) as Finish[]).flatMap((finish) => {
+      const geometry = merge(floorParts[finish]);
+      return geometry ? [{ finish, geometry }] : [];
+    }),
     walls: merge(walls),
     ceiling: merge(ceilings),
   };
@@ -144,9 +173,21 @@ export function UnitModel({
     [rooms, showCeiling, plan],
   );
   const furniture = useMemo(() => planFurniture(rooms, plan), [rooms, plan]);
+  const textures = useMemo(
+    () => ({
+      wood: floorTexture("wood"),
+      tile: floorTexture("tile"),
+      terracotta: floorTexture("terracotta"),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => Object.values(textures).forEach((t) => t.dispose()),
+    [textures],
+  );
   useEffect(
     () => () => {
-      geometry.floor?.dispose();
+      geometry.floors.forEach((floor) => floor.geometry.dispose());
       geometry.walls?.dispose();
       geometry.ceiling?.dispose();
     },
@@ -155,11 +196,15 @@ export function UnitModel({
 
   return (
     <group>
-      {geometry.floor && (
-        <mesh geometry={geometry.floor} receiveShadow>
-          <meshStandardMaterial vertexColors roughness={0.85} />
+      {geometry.floors.map(({ finish, geometry: floor }) => (
+        <mesh key={finish} geometry={floor} receiveShadow>
+          <meshStandardMaterial
+            vertexColors
+            map={textures[finish]}
+            roughness={finish === "tile" ? 0.45 : 0.75}
+          />
         </mesh>
-      )}
+      ))}
       {geometry.walls && (
         <mesh geometry={geometry.walls} castShadow receiveShadow>
           <meshStandardMaterial vertexColors roughness={0.9} />

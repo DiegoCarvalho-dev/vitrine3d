@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { NativeSelect } from "@/components/native-select";
 import { Button } from "@/components/ui/button";
@@ -19,8 +19,9 @@ import { formatMoney, parseMoney } from "@/lib/validacoes/unidade";
 
 /**
  * Filters of the tour (issue #45): bedrooms, price range, floor range and
- * "só disponíveis". Desktop: always open. Phone: a button opens the panel as
- * a drawer from the bottom (one single form, so no duplicated fields).
+ * "só disponíveis", behind a "Filtros" button so the building stays on the
+ * first screen (#113). Desktop: the panel opens in place. Phone: a drawer
+ * from the bottom (one single form, so no duplicated fields).
  */
 export function TourFilters({
   filters,
@@ -28,12 +29,15 @@ export function TourFilters({
   units,
   bedroomOptions,
   maxFloor,
+  children,
 }: {
   filters: Filters;
   onChange: (filters: Filters) => void;
   units: readonly FilterUnit[];
   bedroomOptions: number[];
   maxFloor: number;
+  /** Extra controls on the same row ("Ver andar"). */
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const found = countMatches(units, filters);
@@ -42,19 +46,19 @@ export function TourFilters({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <p
           role="status"
           aria-live="polite"
-          className="text-sm font-medium tabular-nums"
+          className="mr-auto text-sm font-medium tabular-nums"
           data-testid="tour-found"
         >
           {foundLabel(found)}
         </p>
+        {children}
         <Button
           variant="outline"
-          size="sm"
-          className="md:hidden"
+          className="h-11 md:h-8"
           aria-expanded={open}
           aria-controls="tour-filters-panel"
           onClick={() => setOpen((value) => !value)}
@@ -68,17 +72,17 @@ export function TourFilters({
         role="group"
         aria-label="Filtros"
         className={
-          (open
-            ? "fixed inset-x-0 bottom-0 z-40 max-h-[80svh] overflow-y-auto rounded-t-2xl border-t bg-background p-4 shadow-2xl"
-            : "hidden") +
-          " md:static md:block md:rounded-lg md:border md:p-4 md:shadow-none"
+          open
+            ? "fixed inset-x-0 bottom-0 z-40 max-h-[80svh] overflow-y-auto rounded-t-2xl border-t bg-background p-4 shadow-2xl" +
+              " md:static md:max-h-none md:rounded-lg md:border md:shadow-none"
+            : "hidden"
         }
       >
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="flex flex-col gap-1.5 text-sm">
             Quartos
             <NativeSelect
-              className="h-10 md:h-8"
+              className="h-11 md:h-8"
               value={filters.bedrooms ?? ""}
               onChange={(e) =>
                 onChange({
@@ -125,7 +129,7 @@ export function TourFilters({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-0">
             <input
               type="checkbox"
               className="size-4 accent-primary"
@@ -139,17 +143,13 @@ export function TourFilters({
           <div className="flex gap-2">
             <Button
               variant="ghost"
-              size="sm"
+              className="h-11 md:h-8"
               disabled={!active}
               onClick={() => onChange(NO_FILTERS)}
             >
               Limpar filtros
             </Button>
-            <Button
-              size="sm"
-              className="md:hidden"
-              onClick={() => setOpen(false)}
-            >
+            <Button className="h-11 md:hidden" onClick={() => setOpen(false)}>
               Ver {found} {found === 1 ? "unidade" : "unidades"}
             </Button>
           </div>
@@ -196,6 +196,7 @@ function PriceField({
     <label className="flex flex-col gap-1.5 text-sm">
       {label}
       <Input
+        className="h-11 md:h-8"
         inputMode="decimal"
         placeholder="R$"
         value={text}
@@ -234,7 +235,7 @@ function FloorField({
     <label className="flex flex-col gap-1.5 text-sm">
       {label}
       <NativeSelect
-        className="h-10 md:h-8"
+        className="h-11 md:h-8"
         value={value ?? ""}
         onChange={(e) =>
           onChange(e.target.value === "" ? undefined : Number(e.target.value))

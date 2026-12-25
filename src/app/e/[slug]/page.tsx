@@ -134,7 +134,7 @@ export default async function TourPage({ params, searchParams }: Props) {
         </div>
       </section>
 
-      <main className="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-8">
+      <main className="mx-auto flex max-w-5xl flex-col gap-12 px-4 py-6">
         <section
           aria-labelledby="units-title"
           className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]"
@@ -228,16 +228,6 @@ export default async function TourPage({ params, searchParams }: Props) {
           </div>
         </section>
 
-        <div className="max-w-2xl">
-          <LeadForm
-            projectId={project.id}
-            projectName={project.nome}
-            brokerName={broker?.nome ?? "O corretor"}
-            brokerPhone={broker?.whatsapp}
-            origin={utmSource(query.utm_source)}
-          />
-        </div>
-
         {(project.descricao || project.endereco) && (
           <section
             aria-labelledby="about-title"
@@ -296,36 +286,16 @@ export default async function TourPage({ params, searchParams }: Props) {
           )}
         </section>
 
-        {broker && (
-          <section
-            aria-labelledby="broker-title"
-            className="flex max-w-2xl items-center gap-4 rounded-lg border border-l-8 bg-card p-5"
-            style={{ borderLeftColor: "var(--brand)" }}
-          >
-            {avatar && (
-              // eslint-disable-next-line @next/next/no-img-element -- already compressed WebP
-              <img
-                src={avatar}
-                alt=""
-                className="size-16 shrink-0 rounded-full object-cover"
-              />
-            )}
-            <div>
-              <p className="text-sm text-muted-foreground">Seu corretor</p>
-              <h2
-                id="broker-title"
-                className="font-heading text-lg font-semibold"
-              >
-                {broker.nome}
-              </h2>
-              {broker.creci && (
-                <p className="text-sm text-muted-foreground">
-                  CRECI {broker.creci}
-                </p>
-              )}
-            </div>
-          </section>
-        )}
+        <div className="max-w-2xl">
+          <LeadForm
+            projectId={project.id}
+            projectName={project.nome}
+            brokerName={broker?.nome ?? "O corretor"}
+            brokerPhone={broker?.whatsapp}
+            brokerPhoto={avatar}
+            origin={utmSource(query.utm_source)}
+          />
+        </div>
       </main>
 
       {!isBuilding && (

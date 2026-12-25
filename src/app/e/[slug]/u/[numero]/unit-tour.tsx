@@ -5,7 +5,11 @@ import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { ModelPlan } from "@/components/three/unit-model";
-import type { ViewerRoom, ViewMode } from "@/components/three/unit-viewer";
+import type {
+  GoTo,
+  ViewerRoom,
+  ViewMode,
+} from "@/components/three/unit-viewer";
 import { FloorPlanPreview } from "@/components/floor-plan-preview";
 import { Button } from "@/components/ui/button";
 import { useFullscreen, useMediaQuery } from "@/lib/fullscreen";
@@ -81,6 +85,8 @@ export function UnitTour({
     void fullscreen.enter();
   }
   const selected = rooms.find((room) => room.id === selectedId) ?? null;
+  // Walk mode: choosing a room by name takes the visitor there (#113).
+  const [goTo, setGoTo] = useState<GoTo | null>(null);
 
   /** Opens (or closes) a room's description; opening is a visit event. */
   function toggleRoom(id: string, via: "etiqueta" | "lista") {
@@ -94,6 +100,13 @@ export function UnitTour({
         tipo: "viu_comodo",
         dados: { via },
       });
+  }
+
+  /** From the list: walking, always go there; from above, open or close. */
+  function chooseRoom(id: string) {
+    if (mode !== "walk") return toggleRoom(id, "lista");
+    setGoTo((last) => ({ id, seq: (last?.seq ?? 0) + 1 }));
+    if (selectedId !== id) toggleRoom(id, "lista");
   }
 
   function startWalking() {
@@ -130,9 +143,15 @@ export function UnitTour({
         <>
           <div className="flex flex-wrap gap-2">
             {mode === "top" ? (
-              <Button onClick={startWalking}>Caminhar por dentro</Button>
+              <Button className="h-11 md:h-8" onClick={startWalking}>
+                Caminhar por dentro
+              </Button>
             ) : (
-              <Button variant="outline" onClick={() => setMode("top")}>
+              <Button
+                variant="outline"
+                className="h-11 md:h-8"
+                onClick={() => setMode("top")}
+              >
                 Voltar à vista de cima
               </Button>
             )}
@@ -140,6 +159,7 @@ export function UnitTour({
               <Button
                 ref={openButton}
                 variant="outline"
+                className="h-11 md:h-8"
                 onClick={enterFullscreen}
               >
                 <Maximize aria-hidden />
@@ -149,7 +169,8 @@ export function UnitTour({
           </div>
           {/* This box keeps its place in the page while the 3D covers the
               screen, so the page doesn't jump when full screen ends. */}
-          <div className="relative aspect-[4/5] sm:aspect-[16/10]">
+          {/* Tall on phones: the 3D is what the visitor came for (T5). */}
+          <div className="relative h-[68svh] min-h-96 sm:aspect-[16/10] sm:h-auto sm:min-h-0">
             <div
               ref={frame}
               className={
@@ -174,6 +195,7 @@ export function UnitTour({
                 mode={mode}
                 onWalk={walkedInside}
                 ownsTouch={fullscreen.active}
+                goTo={goTo}
               />
               {fullscreen.active ? (
                 // Only the essentials: leave, and top view / walk.
@@ -224,33 +246,19 @@ export function UnitTour({
           </div>
         </>
       )}
-      <p className="text-sm text-muted-foreground">
-        {webgl !== false &&
-          (mode === "walk"
-            ? "Você está dentro da unidade. "
-            : "Arraste para girar e use dois dedos (ou a roda do mouse) para aproximar. ")}
-        Toque no nome de um cômodo para ver a descrição.
-        {privateArea ? (
-          <>
-            {" "}
-            Área privativa:{" "}
-            <strong className="text-foreground tabular-nums">
-              {formatDecimal(privateArea)} m²
-            </strong>
-            .
-          </>
-        ) : null}
-      </p>
-      {/* The same rooms as a list: a label hidden for lack of room on a small
-          screen is still one tap away. */}
-      <ul aria-label="Cômodos" className="flex flex-wrap gap-2">
+      {/* The rooms in one row that slides sideways (T6): tapping one shows
+          its description and, walking, takes the visitor there. */}
+      <ul
+        aria-label="Cômodos"
+        className="-mx-4 flex [scrollbar-width:none] gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0"
+      >
         {rooms.map((room) => (
-          <li key={room.id}>
+          <li key={room.id} className="shrink-0">
             <button
               type="button"
               aria-pressed={room.id === selectedId}
-              onClick={() => toggleRoom(room.id, "lista")}
-              className={`rounded-full border px-3 py-1 text-sm ${
+              onClick={() => chooseRoom(room.id)}
+              className={`min-h-11 rounded-full border px-4 text-sm whitespace-nowrap md:min-h-8 ${
                 room.id === selectedId
                   ? "border-foreground bg-foreground text-background"
                   : "hover:bg-muted"
@@ -280,6 +288,14 @@ export function UnitTour({
           </div>
         )}
       </div>
+      {privateArea ? (
+        <p className="text-sm text-muted-foreground">
+          Área privativa:{" "}
+          <strong className="text-foreground tabular-nums">
+            {formatDecimal(privateArea)} m²
+          </strong>
+        </p>
+      ) : null}
       {/* Always at hand: the joystick is optional now, nothing to cover. */}
       {whatsapp}
     </section>

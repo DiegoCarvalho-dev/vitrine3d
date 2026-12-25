@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { blockingSegments, collides } from "./collision";
-import { rectToPolygon } from "./geometry";
-import { clearLine, findPath, walkGrid } from "./path";
+import { isInside, rectToPolygon } from "./geometry";
+import { clearLine, findPath, roomFacing, roomSpot, walkGrid } from "./path";
 
 // Sala 0..4 × 0..3 e quarto 4..7 × 0..3, porta automática na parede x = 4.
 const rooms = [
@@ -65,5 +65,39 @@ describe("tocar no chão para andar (#108)", () => {
     const end = path.at(-1)!;
     expect(collides(end, walls)).toBe(false);
     expect(end[0]).toBeLessThan(0.8); // encostou do lado de dentro
+  });
+});
+
+describe("ir até um cômodo pelo nome (#113)", () => {
+  it("para no meio do cômodo, num lugar livre e alcançável", () => {
+    const spot = roomSpot(grid, rooms[1].points)!;
+    expect(isInside(rooms[1].points, spot)).toBe(true);
+    expect(Math.hypot(spot[0] - 5.5, spot[1] - 1.5)).toBeLessThan(0.2);
+    const path = findPath(grid, walls, [1, 0.6], spot);
+    expect(path.at(-1)).toEqual(spot);
+    expect(walkable([1, 0.6], path)).toBe(true);
+  });
+
+  it("desvia de um móvel no meio do cômodo, sem sair dele", () => {
+    const bed = { x: 4.8, y: 0.8, width: 1.4, depth: 1.4 };
+    const spot = roomSpot(grid, rooms[1].points, [bed])!;
+    expect(isInside(rooms[1].points, spot)).toBe(true);
+    const insideBed =
+      spot[0] > bed.x &&
+      spot[0] < bed.x + bed.width &&
+      spot[1] > bed.y &&
+      spot[1] < bed.y + bed.depth;
+    expect(insideBed).toBe(false);
+  });
+
+  it("ao chegar, olha para o lado comprido do cômodo, não pela porta", () => {
+    const narrow = rectToPolygon({ x: 0, y: 0, width: 2, depth: 6 });
+    const facing = roomFacing([1, 1], narrow);
+    expect(facing[1]).toBeGreaterThan(0.9); // o fundo, não as paredes ao lado
+  });
+
+  it("cômodo sem nenhum espaço livre: nada", () => {
+    const all = { x: 4, y: 0, width: 3, depth: 3 };
+    expect(roomSpot(grid, rooms[1].points, [all])).toBeNull();
   });
 });

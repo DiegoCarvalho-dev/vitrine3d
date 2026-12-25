@@ -166,9 +166,10 @@ test.describe("Filtros do tour", () => {
       anon.getByTestId("tour-building-3d").locator("canvas"),
     ).toBeVisible({ timeout: 30_000 });
 
-    // No celular os filtros ficam numa gaveta.
-    const openFilters = anon.getByRole("button", { name: /^Filtros/ });
-    if (isMobile) await openFilters.click();
+    // Os filtros abrem por um botão (gaveta no celular), para o prédio caber
+    // na primeira tela (#113).
+    await expect(anon.getByLabel("Quartos")).toBeHidden();
+    await anon.getByRole("button", { name: /^Filtros/ }).click();
 
     // 3 quartos (finais 01 e 04): 12 unidades.
     await anon.getByLabel("Quartos").selectOption("3");

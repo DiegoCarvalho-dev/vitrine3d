@@ -41,6 +41,10 @@ const STOP_BEFORE = 0.4;
 export const CENTER_TAP: [number, number] = [0, -0.35];
 const LOOK_SPEED = 0.0025; // radians per pixel
 const MAX_PITCH = 1.2; // ~70° up or down
+// Arriving in a room, look a little down: more furniture, less bare wall.
+const ARRIVAL_PITCH = -0.18;
+
+type RoomGoal = { at: Point; facing: Point };
 
 /**
  * Input shared between the DOM (joystick, drag, keys, mouse) and the 3D
@@ -54,6 +58,19 @@ export class WalkInput {
   private lookY = 0;
   private keys = new Set<string>();
   private pendingTap: [number, number] | null = null;
+  private pendingGoal: RoomGoal | null = null;
+
+  /** Walk to a room chosen by name (#113), then look `facing`. */
+  goTo(at: Point, facing: Point) {
+    this.pendingGoal = { at, facing };
+  }
+
+  /** The chosen spot since the last frame (then none). */
+  takeGoal(): RoomGoal | null {
+    const goal = this.pendingGoal;
+    this.pendingGoal = null;
+    return goal;
+  }
 
   /** A tap on the 3D, in screen coordinates -1..1 (x right, y up). */
   tap(x: number, y: number) {
@@ -93,6 +110,7 @@ export class WalkInput {
     this.setMove(0, 0);
     this.takeLook();
     this.takeTap();
+    this.takeGoal();
     this.release();
   }
 
@@ -133,6 +151,15 @@ function setupEyeCamera(camera: PerspectiveCamera) {
   camera.updateProjectionMatrix();
 }
 
+/** The yaw (turn) that looks along a plan direction. */
+const yawTo = ([dx, dy]: Point) => Math.atan2(-dx, dy);
+
+/** One eased step from angle `from` to `to`, the short way around. */
+function turnToward(from: number, to: number, amount: number) {
+  const diff = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return from + diff * Math.min(1, amount);
+}
+
 function placeCamera(
   camera: Camera,
   light: PointLight | null,
@@ -157,6 +184,8 @@ export function WalkControls({
   onArrive,
   onMove,
   onReady,
+  roomAt,
+  onRoom,
 }: {
   walls: readonly Segment[];
   /** Where the body fits, for tap-to-walk (built once per plan). */
@@ -173,6 +202,10 @@ export function WalkControls({
   onMove?: () => void;
   /** The walk is listening (keys and mouse): it's mounted inside the 3D. */
   onReady?: () => void;
+  /** The room a plan point is in (null between rooms). */
+  roomAt?: (at: Point) => string | null;
+  /** Called when the visitor steps into another room. */
+  onRoom?: (id: string) => void;
 }) {
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const canvas = useThree((state) => state.gl.domElement);
@@ -185,6 +218,9 @@ export function WalkControls({
   const route = useRef<Point[]>([]);
   const marker = useRef<Mesh>(null);
   const moved = useRef(false);
+  const room = useRef<string | null>(null);
+  /** Going to a chosen room: the view turns by itself, ending here (#113). */
+  const turning = useRef<Point | null>(null);
 
   useLayoutEffect(() => setupEyeCamera(camera), [camera]);
 
@@ -246,15 +282,32 @@ export function WalkControls({
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 0.1); // a hiccup never jumps a wall
     const [lookX, lookY] = input.takeLook();
+    if (lookX || lookY) turning.current = null; // the visitor looks around
     yaw.current -= lookX * LOOK_SPEED;
     pitch.current = Math.max(
       -MAX_PITCH,
       Math.min(MAX_PITCH, pitch.current - lookY * LOOK_SPEED),
     );
 
+    // A room chosen by name: walk there, looking where you go.
+    const goal = input.takeGoal();
+    if (goal) {
+      route.current = findPath(grid, walls, position.current, goal.at);
+      turning.current = goal.facing;
+      if (reducedMotion) {
+        position.current = route.current.at(-1) ?? position.current;
+        route.current = [];
+        yaw.current = yawTo(goal.facing);
+        pitch.current = ARRIVAL_PITCH;
+        turning.current = null;
+        onArrive?.(position.current);
+      }
+    }
+
     // A tap: the floor spot under it (looking up at the ceiling: nothing).
     const tap = input.takeTap();
     if (tap) {
+      turning.current = null;
       RAY.setFromCamera(NDC.set(tap[0], tap[1]), camera);
       if (RAY.ray.intersectPlane(FLOOR, HIT)) {
         let target: Point = [HIT.x, -HIT.z];
@@ -281,7 +334,10 @@ export function WalkControls({
 
     const [forward, right] = input.direction();
     const manual = Math.hypot(forward, right) > 0.01;
-    if (manual) route.current = []; // the joystick or keys take over
+    if (manual) {
+      route.current = []; // the joystick or keys take over
+      turning.current = null;
+    }
     if (!manual && route.current.length) {
       // Glide to the next point of the way.
       const [tx, ty] = route.current[0];
@@ -299,11 +355,27 @@ export function WalkControls({
         ];
       }
     }
+    // On the way to a room: ease the view toward the path, and at the end
+    // into the room.
+    if (turning.current) {
+      const next = route.current[0];
+      const [x, y] = position.current;
+      const aim = next
+        ? yawTo([next[0] - x, next[1] - y])
+        : yawTo(turning.current);
+      yaw.current = turnToward(yaw.current, aim, delta * 4);
+      pitch.current += (ARRIVAL_PITCH - pitch.current) * Math.min(1, delta * 4);
+      const left = Math.atan2(
+        Math.sin(aim - yaw.current),
+        Math.cos(aim - yaw.current),
+      );
+      if (!next && Math.abs(left) < 0.02) turning.current = null;
+    }
     // The ring on the floor shows where the walk goes.
-    const goal = route.current.at(-1);
+    const end = route.current.at(-1);
     if (marker.current) {
-      marker.current.visible = Boolean(goal);
-      if (goal) marker.current.position.set(goal[0], 0.02, -goal[1]);
+      marker.current.visible = Boolean(end);
+      if (end) marker.current.position.set(end[0], 0.02, -end[1]);
     }
 
     if (manual) {
@@ -322,6 +394,11 @@ export function WalkControls({
         moved.current = true;
         onMove?.();
       }
+    }
+    const here = roomAt?.(position.current) ?? null;
+    if (here && here !== room.current) {
+      room.current = here;
+      onRoom?.(here);
     }
     placeCamera(
       camera,
