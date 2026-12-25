@@ -4,7 +4,6 @@ import {
   ContactShadows,
   Edges,
   OrbitControls,
-  PerformanceMonitor,
   useCursor,
 } from "@react-three/drei";
 import {
@@ -48,7 +47,13 @@ import {
   type UnitStatus,
   treeSpots,
 } from "@/lib/building";
-import { isLowEndDevice, readDeviceHints } from "@/lib/device";
+import {
+  isLowEndDevice,
+  isSlowFrameRate,
+  MEASURE_MS,
+  readDeviceHints,
+  WARMUP_MS,
+} from "@/lib/device";
 
 export type SelectedUnit = {
   floor: number;
@@ -90,8 +95,6 @@ const SKY_TOP = "#8fb6de";
 const HORIZON = "#e6ecef";
 const LAWN = "#c4cfae";
 const PAVING = "#e7e2d8";
-// How long the 3D draws non-stop at the start to measure the frame rate.
-const MEASURE_MS = 3_000;
 // Se o dedo/mouse andou mais que isso entre apertar e soltar, foi para girar a
 // câmera, não para escolher uma unidade.
 const MAX_CLICK_DRAG_PX = 6;
@@ -111,18 +114,13 @@ export function BuildingPreview({
   entering = false,
 }: BuildingPreviewProps) {
   // Weak phone (#112): less detail (no trees or window frames, 1x pixels).
-  // Decided by the device hints, then by the frame rate in the first 3 s
-  // (same idea as adaptive-quality.tsx; afterwards the scene only draws on
-  // demand, and the pauses would look like a low frame rate).
+  // Decided by the device hints, then by the frame rate at the start (same
+  // idea as adaptive-quality.tsx; afterwards the scene only draws on demand,
+  // and the pauses would look like a low frame rate).
   const [lowDetail, setLowDetail] = useState(() =>
     isLowEndDevice(readDeviceHints()),
   );
   const [measuring, setMeasuring] = useState(!lowDetail);
-  useEffect(() => {
-    if (!measuring) return;
-    const timer = setTimeout(() => setMeasuring(false), MEASURE_MS);
-    return () => clearTimeout(timer);
-  }, [measuring]);
 
   // Térreo + andares + cobertura.
   const height = LOBBY_H + floors * (UNIT_H + GAP) + 1;
@@ -169,7 +167,7 @@ export function BuildingPreview({
   return (
     <Canvas
       // Só redesenha quando algo muda (girar, tocar): poupa bateria no celular.
-      // Nos primeiros 3 s desenha sem parar, para medir o celular.
+      // No começo (~2,5 s) desenha sem parar, para medir o celular.
       frameloop={measuring ? "always" : "demand"}
       // Telas de celular têm densidade 3x; limitar a 2x evita renderizar 2,25x mais pixels.
       dpr={lowDetail ? 1 : [1, 2]}
@@ -184,9 +182,9 @@ export function BuildingPreview({
       }
     >
       {measuring && (
-        <PerformanceMonitor
-          onDecline={() => {
-            setLowDetail(true);
+        <MeasureFrameRate
+          onResult={(slow) => {
+            if (slow) setLowDetail(true);
             setMeasuring(false);
           }}
         />
@@ -406,6 +404,30 @@ function FitCamera({
 }
 
 /**
+ * Counts the frames at the start (#112): skips the first WARMUP_MS (the
+ * phone is still compiling the 3D), then counts for MEASURE_MS. The verdict
+ * is a fixed frame rate, the same on 60 Hz and 120 Hz screens.
+ */
+function MeasureFrameRate({ onResult }: { onResult: (slow: boolean) => void }) {
+  const start = useRef<number | null>(null);
+  const frames = useRef(0);
+  const done = useRef(false);
+  useFrame(() => {
+    if (done.current) return;
+    const now = performance.now();
+    start.current ??= now;
+    const elapsed = now - start.current;
+    if (elapsed < WARMUP_MS) return;
+    frames.current++;
+    if (elapsed >= WARMUP_MS + MEASURE_MS) {
+      done.current = true;
+      onResult(isSlowFrameRate(frames.current, elapsed - WARMUP_MS));
+    }
+  });
+  return null;
+}
+
+/**
  * Sky dome (#112): a big low-poly sphere around the scene, pale at the
  * horizon and blue above, so the horizon stays at the horizon when the
  * camera turns. One draw call, colors per vertex, no texture.
@@ -601,6 +623,13 @@ function Building({
         color: "#3a4550",
         roughness: 0.6,
       }),
+      // Outline of the chosen unit: a bit bigger than the glass, so its lines
+      // pass in front of the fins and slabs instead of hiding behind them.
+      outlineGeometry: new BoxGeometry(
+        UNIT_W + 0.4,
+        UNIT_H + 0.16,
+        UNIT_D + 0.5,
+      ),
       // Lobby columns.
       columnGeometry: new BoxGeometry(0.22, LOBBY_H, 0.22),
       // Trees: a low-poly crown on a trunk, all in two draw calls.
@@ -630,6 +659,7 @@ function Building({
     concreteMaterial,
     mullionGeometry,
     mullionMaterial,
+    outlineGeometry,
     columnGeometry,
     crownGeometry,
     crownMaterial,
@@ -928,7 +958,7 @@ function Building({
             <mesh
               key={unit.number}
               position={[unit.x, unit.y, 0]}
-              geometry={glassGeometry}
+              geometry={outlineGeometry}
               raycast={() => null}
             >
               <meshBasicMaterial transparent opacity={0} depthWrite={false} />

@@ -25,3 +25,18 @@ export function readDeviceHints(): DeviceHints {
   const nav = navigator as Navigator & { deviceMemory?: number };
   return { cores: nav.hardwareConcurrency, memoryGb: nav.deviceMemory };
 }
+
+/** The 3D's frame-rate check at the start (#112). */
+export const WARMUP_MS = 500; // the first frames compile the 3D: not counted
+export const MEASURE_MS = 2_000;
+/** Under this many frames per second, the building drops detail. */
+export const MIN_FPS = 30;
+
+/**
+ * Slow = under MIN_FPS. A fixed number, not relative to the screen: a good
+ * phone with a 120 Hz screen at a smooth 55 fps is NOT slow.
+ */
+export function isSlowFrameRate(frames: number, ms: number): boolean {
+  if (ms <= 0) return false;
+  return (frames / ms) * 1000 < MIN_FPS;
+}
