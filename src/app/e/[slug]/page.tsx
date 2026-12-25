@@ -110,14 +110,16 @@ export default async function TourPage({ params, searchParams }: Props) {
           <img
             src={cover}
             alt=""
-            className="aspect-[16/9] max-h-[60vh] w-full object-cover sm:aspect-[21/9]"
+            // Low enough for the building to show on the first screen (T1).
+            className="aspect-[16/9] max-h-[45svh] w-full object-cover sm:aspect-[21/9] md:max-h-[34svh]"
             fetchPriority="high"
           />
         ) : (
-          <div className="aspect-[21/9] w-full bg-[var(--brand)]" />
+          // No cover photo: a short band in the brand color, not a big block.
+          <div className="h-32 w-full bg-[var(--brand)] sm:h-36" />
         )}
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent">
-          <div className="mx-auto max-w-5xl px-4 pt-16 pb-5 text-white">
+          <div className="mx-auto max-w-5xl px-4 pt-10 pb-5 text-white">
             <h1 className="font-heading text-3xl font-bold tracking-tight font-stretch-semi-expanded sm:text-4xl">
               {project.nome}
             </h1>

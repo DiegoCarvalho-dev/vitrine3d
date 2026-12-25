@@ -216,6 +216,20 @@ test.describe("Filtros do tour", () => {
     if (isMobile)
       await anon.getByRole("button", { name: /^Ver \d+ unidades/ }).click();
 
+    // Legenda de cores sobre o 3D (#112): tocar em "disponíveis" filtra e
+    // tocar de novo mostra todas.
+    const legend = anon.getByTestId("tour-legend");
+    await expect(legend).toContainText("23 disponíveis");
+    await expect(legend).toContainText("1 vendida");
+    const onlyAvailable = legend.getByRole("button", { name: /disponíveis/ });
+    await onlyAvailable.click();
+    await expect(onlyAvailable).toHaveAttribute("aria-pressed", "true");
+    await expect(found).toHaveText("23 unidades encontradas");
+    expect(new URL(anon.url()).search).toBe("?disponiveis=1");
+    await onlyAvailable.click();
+    await expect(onlyAvailable).toHaveAttribute("aria-pressed", "false");
+    await expect(found).toHaveText("24 unidades encontradas");
+
     // Corte por andar e ficha (#46). Link da 601: sob consulta, 3 quartos, 6º andar.
     const region = anon.getByTestId("tour-building-3d");
     const sheet = anon.getByTestId("tour-unit-sheet");

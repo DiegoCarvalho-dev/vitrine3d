@@ -20,7 +20,12 @@ import {
 import { NativeSelect } from "@/components/native-select";
 import type { SelectedUnit } from "@/components/three/BuildingPreview";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { STATUS_LABEL, type UnitStatus } from "@/lib/building";
+import {
+  STATUS_LABEL,
+  statusCountLabel,
+  UNIT_STATUSES,
+  type UnitStatus,
+} from "@/lib/building";
 import { useMediaQuery } from "@/lib/fullscreen";
 import { track } from "@/lib/tour/events";
 import { WhatsAppButton } from "./whatsapp-button";
@@ -289,6 +294,16 @@ export function TourBuilding({
     />
   );
 
+  const statusCount = useMemo(() => {
+    const count: Record<UnitStatus, number> = {
+      disponivel: 0,
+      reservado: 0,
+      vendido: 0,
+    };
+    for (const unit of units) count[unit.status]++;
+    return count;
+  }, [units]);
+
   const selectedUnit = selected ? byNumber.get(selected.number) : undefined;
   const typology = selectedUnit?.tipologiaId
     ? (typologies.find((t) => t.id === selectedUnit.tipologiaId) ?? null)
@@ -356,7 +371,7 @@ export function TourBuilding({
         data-cut-floor={cutFloor ?? ""}
         data-entering={entering ? "true" : undefined}
       >
-        <span className="absolute top-3 left-3 z-10 rounded-full bg-background/90 px-2 py-0.5 text-xs text-muted-foreground">
+        <span className="pointer-events-none absolute bottom-2 left-3 z-10 text-[0.6875rem] text-foreground/70">
           Imagem ilustrativa
         </span>
         {/* SVG underneath while the 3D loads; the 3D canvas covers it. */}
@@ -387,6 +402,55 @@ export function TourBuilding({
             </Fallback3D>
           </div>
         )}
+        {/* Color legend (T8, #112): small, over the 3D. "Disponíveis" is a
+            toggle for the "só disponíveis" filter. */}
+        <ul
+          aria-label="Legenda de cores"
+          // On top: the WhatsApp button sits at the bottom of the screen.
+          className="absolute top-2 left-2 z-10 flex items-center rounded-full bg-background/90 p-0.5 text-xs whitespace-nowrap tabular-nums shadow-sm sm:gap-1 sm:p-1"
+          data-testid="tour-legend"
+        >
+          {UNIT_STATUSES.map((status) => {
+            const dot = (
+              <span
+                aria-hidden
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ background: `var(--status-${status})` }}
+              />
+            );
+            const label = statusCountLabel(status, statusCount[status]);
+            return (
+              <li key={status}>
+                {status === "disponivel" ? (
+                  <button
+                    type="button"
+                    aria-pressed={filters.onlyAvailable}
+                    title={
+                      filters.onlyAvailable
+                        ? "Mostrar todas as unidades"
+                        : "Mostrar só as disponíveis"
+                    }
+                    onClick={() =>
+                      changeFilters({
+                        ...filters,
+                        onlyAvailable: !filters.onlyAvailable,
+                      })
+                    }
+                    className="flex min-h-7 items-center gap-1.5 rounded-full px-2 font-medium transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:bg-foreground/85"
+                  >
+                    {dot}
+                    {label}
+                  </button>
+                ) : (
+                  <span className="flex min-h-7 items-center gap-1.5 px-1.5 text-muted-foreground sm:px-2">
+                    {dot}
+                    {label}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
         {entering && (
           // The scene fades into the page color while the camera goes in:
           // no white flash before the unit page.

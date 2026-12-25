@@ -6,7 +6,12 @@ import {
   DEMO_UNITS_PER_FLOOR,
   demoStatus,
   demoStatusCount,
+  END_FIN_W,
+  facadeFins,
+  facadeWidth,
+  FIN_W,
   layoutUnits,
+  treeSpots,
   statusCountLabel,
   UNIT_GAP,
   UNIT_H,
@@ -78,5 +83,48 @@ describe("demoStatusCount", () => {
     expect(count.disponivel + count.reservado + count.vendido).toBe(
       DEMO_FLOORS * DEMO_UNITS_PER_FLOOR,
     );
+  });
+});
+
+describe("fachada do prédio 3D (#112)", () => {
+  it("um pilar entre cada par de unidades e um mais largo em cada ponta", () => {
+    const fins = facadeFins(4);
+    expect(fins).toHaveLength(5);
+    expect(fins.map((f) => f.w)).toEqual([
+      END_FIN_W,
+      FIN_W,
+      FIN_W,
+      FIN_W,
+      END_FIN_W,
+    ]);
+    // Symmetric around x = 0.
+    expect(fins[0]!.x).toBeCloseTo(-fins[4]!.x);
+    expect(fins[2]!.x).toBeCloseTo(0);
+  });
+
+  it("o pilar do meio fica no vão entre duas unidades", () => {
+    const [a, b] = layoutUnits(1, 2, () => "disponivel");
+    const [, middle] = facadeFins(2);
+    expect(middle!.x).toBeCloseTo((a!.x + b!.x) / 2);
+  });
+
+  it("os pilares das pontas fecham as laterais do prédio", () => {
+    const half = facadeWidth(3) / 2;
+    const fins = facadeFins(3);
+    const left = fins[0]!;
+    // The end wall covers the outer edge of the glass.
+    expect(left.x - left.w / 2).toBeLessThan(-half);
+    expect(left.x + left.w / 2).toBeGreaterThan(-half);
+  });
+
+  it("árvores só dos lados, nunca na frente do prédio", () => {
+    const half = facadeWidth(4) / 2;
+    const trees = treeSpots(4);
+    expect(trees).toHaveLength(6);
+    for (const tree of trees) {
+      expect(Math.abs(tree.x)).toBeGreaterThan(half + 1);
+      expect(tree.size).toBeGreaterThanOrEqual(0.8);
+      expect(tree.size).toBeLessThanOrEqual(1.2);
+    }
   });
 });

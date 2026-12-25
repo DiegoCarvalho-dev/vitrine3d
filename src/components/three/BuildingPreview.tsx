@@ -4,6 +4,7 @@ import {
   ContactShadows,
   Edges,
   OrbitControls,
+  PerformanceMonitor,
   useCursor,
 } from "@react-three/drei";
 import {
@@ -14,19 +15,29 @@ import {
 } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  BackSide,
   BoxGeometry,
+  BufferAttribute,
   type BufferGeometry,
+  Color,
+  CylinderGeometry,
+  IcosahedronGeometry,
   type InstancedMesh,
   MathUtils,
   type Material,
   Matrix4,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   type PerspectiveCamera,
+  SphereGeometry,
   Vector3,
 } from "three";
 
 import {
   demoStatus,
+  END_FIN_W,
+  facadeFins,
+  facadeWidth,
   layoutUnits,
   STATUS_HEX,
   UNIT_D,
@@ -35,7 +46,9 @@ import {
   UNIT_STATUSES,
   UNIT_W,
   type UnitStatus,
+  treeSpots,
 } from "@/lib/building";
+import { isLowEndDevice, readDeviceHints } from "@/lib/device";
 
 export type SelectedUnit = {
   floor: number;
@@ -70,7 +83,15 @@ type BuildingPreviewProps = {
 };
 
 const LOBBY_H = 1.3; // térreo mais alto que os andares
-const CONCRETE = "#d4d0c8";
+const CONCRETE = "#dcd7cd";
+// Sky (#112): blue at the top, warm and pale at the horizon. The fog has the
+// horizon color, so the ground fades into the sky with no edge.
+const SKY_TOP = "#8fb6de";
+const HORIZON = "#e6ecef";
+const LAWN = "#c4cfae";
+const PAVING = "#e7e2d8";
+// How long the 3D draws non-stop at the start to measure the frame rate.
+const MEASURE_MS = 3_000;
 // Se o dedo/mouse andou mais que isso entre apertar e soltar, foi para girar a
 // câmera, não para escolher uma unidade.
 const MAX_CLICK_DRAG_PX = 6;
@@ -89,6 +110,20 @@ export function BuildingPreview({
   cutFloor = null,
   entering = false,
 }: BuildingPreviewProps) {
+  // Weak phone (#112): less detail (no trees or window frames, 1x pixels).
+  // Decided by the device hints, then by the frame rate in the first 3 s
+  // (same idea as adaptive-quality.tsx; afterwards the scene only draws on
+  // demand, and the pauses would look like a low frame rate).
+  const [lowDetail, setLowDetail] = useState(() =>
+    isLowEndDevice(readDeviceHints()),
+  );
+  const [measuring, setMeasuring] = useState(!lowDetail);
+  useEffect(() => {
+    if (!measuring) return;
+    const timer = setTimeout(() => setMeasuring(false), MEASURE_MS);
+    return () => clearTimeout(timer);
+  }, [measuring]);
+
   // Térreo + andares + cobertura.
   const height = LOBBY_H + floors * (UNIT_H + GAP) + 1;
   const width = unitsPerFloor * (UNIT_W + GAP);
@@ -134,10 +169,12 @@ export function BuildingPreview({
   return (
     <Canvas
       // Só redesenha quando algo muda (girar, tocar): poupa bateria no celular.
-      frameloop="demand"
+      // Nos primeiros 3 s desenha sem parar, para medir o celular.
+      frameloop={measuring ? "always" : "demand"}
       // Telas de celular têm densidade 3x; limitar a 2x evita renderizar 2,25x mais pixels.
-      dpr={[1, 2]}
+      dpr={lowDetail ? 1 : [1, 2]}
       camera={{ fov: 40 }}
+      data-detail={lowDetail ? "baixo" : "alto"}
       // Quem usa este componente confere o WebGL antes (o fallback do Canvas
       // não aparece quando o navegador tem <canvas> mas não tem WebGL).
       fallback={
@@ -146,23 +183,34 @@ export function BuildingPreview({
         </p>
       }
     >
-      <color attach="background" args={["#f2f1ee"]} />
-      {/* Neblina da mesma cor do fundo: o chão "some" no horizonte, sem borda. */}
-      <fog attach="fog" args={["#f2f1ee", height * 3, height * 8]} />
-      {/* Luz de fim de tarde: céu claro, sol baixo e quente pela direita. */}
-      <hemisphereLight args={["#f4f6fa", "#b9b5ad", 1.7]} />
+      {measuring && (
+        <PerformanceMonitor
+          onDecline={() => {
+            setLowDetail(true);
+            setMeasuring(false);
+          }}
+        />
+      )}
+      {/* Background color under the sky (seen only for a split second). */}
+      <color attach="background" args={[HORIZON]} />
+      <Sky radius={radius * 9} />
+      {/* Neblina da cor do horizonte: o chão "some" no céu, sem borda. */}
+      <fog attach="fog" args={[HORIZON, height * 3, height * 8]} />
+      {/* Luz de fim de tarde: céu azul, sol baixo e quente pela direita. */}
+      <hemisphereLight args={["#e3edf8", "#b8b09c", 1.6]} />
       <directionalLight
         position={[10, 12, 8]}
-        intensity={2.1}
+        intensity={2.2}
         color="#fff0dc"
       />
       <directionalLight
         position={[-8, 6, -6]}
-        intensity={0.5}
+        intensity={0.55}
         color="#dfe8f2"
       />
 
       <Building
+        lowDetail={lowDetail}
         floors={floors}
         unitsPerFloor={unitsPerFloor}
         getStatus={getStatus}
@@ -180,15 +228,24 @@ export function BuildingPreview({
         position={[0, 0.01, 0]}
         scale={Math.max(width, UNIT_D) * 2.2}
         far={height}
-        blur={2.5}
-        opacity={0.35}
+        blur={2.2}
+        opacity={0.45}
+        resolution={lowDetail ? 256 : 512}
         frames={1}
       />
 
-      {/* Chão */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]}>
+      {/* Chão: gramado e, em volta do prédio, a calçada. */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
         <circleGeometry args={[height * 10, 48]} />
-        <meshStandardMaterial color="#e2e0db" />
+        <meshStandardMaterial color={LAWN} roughness={1} />
+      </mesh>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -0.005, UNIT_D * 0.35]}
+        raycast={() => null}
+      >
+        <planeGeometry args={[width + 2.2, UNIT_D + 3.4]} />
+        <meshStandardMaterial color={PAVING} roughness={1} />
       </mesh>
 
       <OrbitControls
@@ -348,6 +405,51 @@ function FitCamera({
   return null;
 }
 
+/**
+ * Sky dome (#112): a big low-poly sphere around the scene, pale at the
+ * horizon and blue above, so the horizon stays at the horizon when the
+ * camera turns. One draw call, colors per vertex, no texture.
+ */
+function Sky({ radius }: { radius: number }) {
+  const { geometry, material } = useMemo(() => {
+    const geometry = new SphereGeometry(radius, 24, 12);
+    const top = new Color(SKY_TOP);
+    const horizon = new Color(HORIZON);
+    const position = geometry.getAttribute("position");
+    const colors = new Float32Array(position.count * 3);
+    const color = new Color();
+    for (let i = 0; i < position.count; i++) {
+      // 0 at the horizon (and below), 1 from ~17° up.
+      const t = MathUtils.clamp(position.getY(i) / (radius * 0.3), 0, 1);
+      color.lerpColors(horizon, top, Math.sqrt(t));
+      color.toArray(colors, i * 3);
+    }
+    geometry.setAttribute("color", new BufferAttribute(colors, 3));
+    const material = new MeshBasicMaterial({
+      vertexColors: true,
+      side: BackSide,
+      fog: false,
+      depthWrite: false,
+    });
+    return { geometry, material };
+  }, [radius]);
+  useEffect(
+    () => () => {
+      geometry.dispose();
+      material.dispose();
+    },
+    [geometry, material],
+  );
+  return (
+    <mesh
+      geometry={geometry}
+      material={material}
+      renderOrder={-1}
+      raycast={() => null}
+    />
+  );
+}
+
 type PlacedUnit = SelectedUnit;
 type BandKind = UnitStatus | "dimmed";
 type Placement<T = undefined> = {
@@ -355,6 +457,8 @@ type Placement<T = undefined> = {
   y: number;
   z: number;
   scaleX?: number;
+  scaleY?: number;
+  scaleZ?: number;
   item?: T;
 };
 
@@ -365,7 +469,7 @@ function placeInstances(
 ) {
   const matrix = new Matrix4();
   items.forEach((item, i) => {
-    matrix.makeScale(item.scaleX ?? 1, 1, 1);
+    matrix.makeScale(item.scaleX ?? 1, item.scaleY ?? 1, item.scaleZ ?? 1);
     matrix.setPosition(item.x, item.y, item.z);
     mesh.setMatrixAt(i, matrix);
   });
@@ -434,6 +538,7 @@ function Building({
   accentColor,
   isDimmed,
   cutFloor,
+  lowDetail,
 }: Required<
   Pick<
     BuildingPreviewProps,
@@ -443,21 +548,15 @@ function Building({
   Pick<
     BuildingPreviewProps,
     "getNumber" | "selected" | "onSelectUnit" | "isDimmed" | "cutFloor"
-  >) {
+  > & {
+    /** Weak phone: no trees and no window frames (#112). */
+    lowDetail: boolean;
+  }) {
   const [hovered, setHovered] = useState<string | null>(null);
-  // A unit removed by the cut can't stay "hovered" (no pointerout fires).
 
   // Geometrias e materiais compartilhados por todas as unidades (poucas
   // alocações; o celular agradece).
-  const {
-    glassGeometry,
-    glassMaterial,
-    dimmedGlassMaterial,
-    dimmedBandMaterial,
-    bandGeometry,
-    slabGeometry,
-    slabMaterial,
-  } = useMemo(
+  const shared = useMemo(
     () => ({
       glassGeometry: new BoxGeometry(
         UNIT_W - 0.08,
@@ -465,9 +564,11 @@ function Building({
         UNIT_D - 0.25,
       ),
       glassMaterial: new MeshStandardMaterial({
-        color: "#9db3c4",
-        roughness: 0.12,
-        metalness: 0.35,
+        color: "#8eadc6",
+        roughness: 0.1,
+        metalness: 0.3,
+        emissive: "#c9dcec", // a bit of sky reflected, even in the shade
+        emissiveIntensity: 0.12,
       }),
       // Outside the filters: see-through glass and a gray band.
       dimmedGlassMaterial: new MeshStandardMaterial({
@@ -485,33 +586,61 @@ function Building({
       bandGeometry: new BoxGeometry(UNIT_W - 0.16, 0.26, 0.1),
       slabGeometry: new BoxGeometry(1, 0.1, UNIT_D + 0.35),
       slabMaterial: new MeshStandardMaterial({
-        color: "#e6e3dc",
+        color: "#eeeae3",
         roughness: 0.9,
+      }),
+      // Concrete fins (scaled to the tower height and to their width).
+      finGeometry: new BoxGeometry(1, 1, UNIT_D + 0.2),
+      concreteMaterial: new MeshStandardMaterial({
+        color: CONCRETE,
+        roughness: 0.95,
+      }),
+      // Window frames: thin dark bars that split the glass into panes.
+      mullionGeometry: new BoxGeometry(0.045, 1, 0.04),
+      mullionMaterial: new MeshStandardMaterial({
+        color: "#3a4550",
+        roughness: 0.6,
+      }),
+      // Lobby columns.
+      columnGeometry: new BoxGeometry(0.22, LOBBY_H, 0.22),
+      // Trees: a low-poly crown on a trunk, all in two draw calls.
+      crownGeometry: new IcosahedronGeometry(0.75, 0),
+      crownMaterial: new MeshStandardMaterial({
+        color: "#7c9f6e",
+        roughness: 0.9,
+        flatShading: true,
+      }),
+      trunkGeometry: new CylinderGeometry(0.07, 0.1, 0.8, 5),
+      trunkMaterial: new MeshStandardMaterial({
+        color: "#8a7560",
+        roughness: 1,
       }),
     }),
     [],
   );
+  const {
+    glassGeometry,
+    glassMaterial,
+    dimmedGlassMaterial,
+    dimmedBandMaterial,
+    bandGeometry,
+    slabGeometry,
+    slabMaterial,
+    finGeometry,
+    concreteMaterial,
+    mullionGeometry,
+    mullionMaterial,
+    columnGeometry,
+    crownGeometry,
+    crownMaterial,
+    trunkGeometry,
+    trunkMaterial,
+  } = shared;
   // Free the GPU memory when the 3D leaves the screen (R3F doesn't dispose
   // objects passed as props).
   useEffect(
-    () => () => {
-      glassGeometry.dispose();
-      glassMaterial.dispose();
-      dimmedGlassMaterial.dispose();
-      dimmedBandMaterial.dispose();
-      bandGeometry.dispose();
-      slabGeometry.dispose();
-      slabMaterial.dispose();
-    },
-    [
-      glassGeometry,
-      glassMaterial,
-      dimmedGlassMaterial,
-      dimmedBandMaterial,
-      bandGeometry,
-      slabGeometry,
-      slabMaterial,
-    ],
+    () => () => Object.values(shared).forEach((item) => item.dispose()),
+    [shared],
   );
   const bandMaterials = useMemo(
     () =>
@@ -522,7 +651,7 @@ function Building({
             color: STATUS_HEX[status],
             roughness: 0.5,
             emissive: STATUS_HEX[status],
-            emissiveIntensity: 0.15, // keeps the status readable in the shade
+            emissiveIntensity: 0.18, // keeps the status readable in the shade
           }),
         ]),
       ) as Record<UnitStatus, MeshStandardMaterial>,
@@ -556,7 +685,8 @@ function Building({
     () => units.filter((unit) => !cutFloor || unit.floor <= cutFloor),
     [units, cutFloor],
   );
-  const { glass, bands } = useMemo(() => {
+  const glassFront = (UNIT_D - 0.25) / 2;
+  const { glass, bands, mullions } = useMemo(() => {
     const glass: Record<"normal" | "dimmed", Placement<PlacedUnit>[]> = {
       normal: [],
       dimmed: [],
@@ -564,6 +694,7 @@ function Building({
     const bands = Object.fromEntries(
       [...UNIT_STATUSES, "dimmed"].map((kind) => [kind, []]),
     ) as unknown as Record<BandKind, Placement<PlacedUnit>[]>;
+    const mullions: Placement[] = [];
     for (const { x, y, ...unit } of visibleUnits) {
       const dimmed = isDimmed?.(unit.floor, unit.position) ?? false;
       glass[dimmed ? "dimmed" : "normal"].push({ x, y, z: 0, item: unit });
@@ -574,11 +705,20 @@ function Building({
         z: UNIT_D / 2 - 0.08,
         item: unit,
       });
+      // Three panes per apartment (a faded unit has no frames).
+      if (!dimmed)
+        for (const offset of [-1, 1])
+          mullions.push({
+            x: x + (offset * UNIT_W) / 6,
+            y,
+            z: glassFront + 0.02,
+            scaleY: UNIT_H - 0.1,
+          });
     }
-    return { glass, bands };
-  }, [visibleUnits, isDimmed]);
+    return { glass, bands, mullions };
+  }, [visibleUnits, isDimmed, glassFront]);
 
-  const coreWidth = unitsPerFloor * (UNIT_W + GAP) - GAP;
+  const coreWidth = facadeWidth(unitsPerFloor);
   // With a cut, the tower ends at the cut floor (floors above disappear).
   const visibleFloors = cutFloor ?? floors;
   const towerHeight = visibleFloors * (UNIT_H + GAP);
@@ -587,6 +727,7 @@ function Building({
   const coreHeight = cutFloor
     ? Math.max(0.05, (cutFloor - 1) * (UNIT_H + GAP) - GAP / 2)
     : towerHeight;
+  const outerWidth = coreWidth + 2 * (END_FIN_W - 0.06);
   // Exposed slabs between floors, a bit out of the facade.
   const slabs = useMemo(
     () =>
@@ -596,38 +737,93 @@ function Building({
           x: 0,
           y: i * (UNIT_H + GAP) - GAP / 2,
           z: 0.05,
-          scaleX: coreWidth + 0.3,
+          scaleX: outerWidth + 0.2,
         }),
       ),
-    [visibleFloors, cutFloor, coreWidth],
+    [visibleFloors, cutFloor, outerWidth],
   );
+  // Concrete fins framing each apartment, the whole height of the tower.
+  const fins = useMemo(
+    () =>
+      facadeFins(unitsPerFloor).map(({ x, w }): Placement => ({
+        x,
+        y: towerHeight / 2 - GAP / 2,
+        z: 0,
+        scaleX: w,
+        scaleY: towerHeight + GAP,
+      })),
+    [unitsPerFloor, towerHeight],
+  );
+  // Lobby: a column under each fin, and frames on the shop-front glass.
+  const lobbyGlassFront = (UNIT_D - 0.6) / 2;
+  const columns = useMemo(
+    () =>
+      facadeFins(unitsPerFloor).map(({ x }): Placement => ({
+        x,
+        y: LOBBY_H / 2,
+        z: UNIT_D / 2 - 0.2,
+      })),
+    [unitsPerFloor],
+  );
+  const lobbyMullions = useMemo(() => {
+    const count = Math.max(2, Math.round(coreWidth / 0.9));
+    return Array.from({ length: count - 1 }, (_, i): Placement => ({
+      x: -coreWidth / 2 + ((i + 1) * coreWidth) / count,
+      y: LOBBY_H / 2,
+      z: lobbyGlassFront + 0.02,
+      scaleY: LOBBY_H,
+    }));
+  }, [coreWidth, lobbyGlassFront]);
+  const trees = useMemo(() => {
+    const spots = treeSpots(unitsPerFloor);
+    return {
+      crowns: spots.map(({ x, z, size }): Placement => ({
+        x,
+        y: 0.8 * size + 0.55 * size,
+        z,
+        scaleX: size,
+        scaleY: size * 1.15,
+        scaleZ: size,
+      })),
+      trunks: spots.map(({ x, z, size }): Placement => ({
+        x,
+        y: 0.4 * size,
+        z,
+        scaleX: size,
+        scaleY: size,
+        scaleZ: size,
+      })),
+    };
+  }, [unitsPerFloor]);
 
   return (
     <group>
-      {/* Térreo: vidro escuro, pilares e marquise de entrada (cor da marca). */}
+      {/* Térreo: vidro com luz quente, colunas e marquise (cor da marca). */}
       <group raycast={() => null}>
         <mesh position={[0, LOBBY_H / 2, 0]} raycast={() => null}>
-          <boxGeometry args={[coreWidth - 0.3, LOBBY_H, UNIT_D - 0.6]} />
+          <boxGeometry args={[coreWidth - 0.1, LOBBY_H, UNIT_D - 0.6]} />
           <meshStandardMaterial
-            color="#3b4652"
+            color="#566472"
             roughness={0.2}
-            metalness={0.4}
+            metalness={0.35}
+            emissive="#f6dcb0" // lobby lights on
+            emissiveIntensity={0.1}
           />
         </mesh>
-        {[-1, 1].map((side) => (
-          <mesh
-            key={side}
-            position={[
-              (side * (coreWidth - 0.2)) / 2,
-              LOBBY_H / 2,
-              UNIT_D / 2 - 0.2,
-            ]}
-            raycast={() => null}
-          >
-            <boxGeometry args={[0.2, LOBBY_H, 0.2]} />
-            <meshStandardMaterial color={CONCRETE} roughness={0.9} />
-          </mesh>
-        ))}
+        <Instances
+          items={columns}
+          geometry={columnGeometry}
+          material={concreteMaterial}
+          capacity={unitsPerFloor + 1}
+        />
+        {!lowDetail && (
+          <Instances
+            items={lobbyMullions}
+            geometry={mullionGeometry}
+            material={mullionMaterial}
+            capacity={lobbyMullions.length}
+          />
+        )}
         <mesh
           position={[0, LOBBY_H - 0.25, UNIT_D / 2 + 0.35]}
           raycast={() => null}
@@ -637,12 +833,37 @@ function Building({
         </mesh>
       </group>
 
+      {/* Jardim: árvores dos lados (nunca na frente das unidades). */}
+      {!lowDetail && (
+        <group>
+          <Instances
+            items={trees.crowns}
+            geometry={crownGeometry}
+            material={crownMaterial}
+            capacity={trees.crowns.length}
+          />
+          <Instances
+            items={trees.trunks}
+            geometry={trunkGeometry}
+            material={trunkMaterial}
+            capacity={trees.trunks.length}
+          />
+        </group>
+      )}
+
       <group position={[0, LOBBY_H, 0]}>
         {/* Núcleo de concreto: aparece nos vãos entre os apartamentos. */}
         <mesh position={[0, coreHeight / 2, -0.15]} raycast={() => null}>
           <boxGeometry args={[coreWidth - 0.1, coreHeight, UNIT_D - 0.5]} />
           <meshStandardMaterial color={CONCRETE} roughness={0.95} />
         </mesh>
+        {/* Pilares da fachada: o vidro fica emoldurado, como no desenho. */}
+        <Instances
+          items={fins}
+          geometry={finGeometry}
+          material={concreteMaterial}
+          capacity={unitsPerFloor + 1}
+        />
         {/* Lajes aparentes entre os andares, um pouco para fora da fachada. */}
         <Instances
           items={slabs}
@@ -654,12 +875,12 @@ function Building({
         {!cutFloor && (
           <>
             <mesh position={[0, towerHeight + 0.2, 0]} raycast={() => null}>
-              <boxGeometry args={[coreWidth + 0.3, 0.4, UNIT_D + 0.1]} />
+              <boxGeometry args={[outerWidth + 0.2, 0.4, UNIT_D + 0.35]} />
               <meshStandardMaterial color={CONCRETE} roughness={0.9} />
             </mesh>
             <mesh position={[0, towerHeight + 0.7, -0.3]} raycast={() => null}>
               <boxGeometry args={[Math.min(2.4, coreWidth * 0.4), 0.6, 1.4]} />
-              <meshStandardMaterial color="#b9b5ad" roughness={0.9} />
+              <meshStandardMaterial color="#c3bdb2" roughness={0.9} />
             </mesh>
           </>
         )}
@@ -677,6 +898,14 @@ function Building({
             onHover={(unit) => setHovered(unit?.number ?? null)}
           />
         ))}
+        {!lowDetail && (
+          <Instances
+            items={mullions}
+            geometry={mullionGeometry}
+            material={mullionMaterial}
+            capacity={units.length * 2}
+          />
+        )}
         {(Object.keys(bands) as BandKind[]).map((kind) => (
           <Instances
             key={kind}
