@@ -61,6 +61,53 @@ export function layoutUnits(
   return list;
 }
 
+/** Width of the row of units (from the first glass to the last). */
+export function facadeWidth(unitsPerFloor: number): number {
+  return unitsPerFloor * (UNIT_W + UNIT_GAP) - UNIT_GAP;
+}
+
+export const FIN_W = 0.26; // concrete fin between two units
+export const END_FIN_W = 0.4; // the building's side walls
+
+/**
+ * The vertical concrete fins of the facade (issue #112): one between each
+ * pair of units and a wider one at each end, so the glass sits inside a
+ * frame (like the drawing on the home page) instead of floating boxes.
+ */
+export function facadeFins(unitsPerFloor: number): { x: number; w: number }[] {
+  const half = facadeWidth(unitsPerFloor) / 2;
+  const fins = [{ x: -half - END_FIN_W / 2 + 0.06, w: END_FIN_W }];
+  for (let i = 1; i < unitsPerFloor; i++) {
+    fins.push({ x: -half + i * (UNIT_W + UNIT_GAP) - UNIT_GAP / 2, w: FIN_W });
+  }
+  fins.push({ x: half + END_FIN_W / 2 - 0.06, w: END_FIN_W });
+  return fins;
+}
+
+/**
+ * Where the trees of the garden go: beside the building, never in front of
+ * it (they would hide the lower floors). Fixed, not random, so the scene is
+ * always the same. `size` scales the crown (0.8 … 1.2).
+ */
+export function treeSpots(
+  unitsPerFloor: number,
+): { x: number; z: number; size: number }[] {
+  const side = facadeWidth(unitsPerFloor) / 2 + 1.6;
+  // Sizes differ per side so the garden doesn't look mirrored.
+  const rows = [
+    { z: -1.8, right: 1.1, left: 1 },
+    { z: 0, right: 0.9, left: 1.2 },
+    { z: 1.7, right: 1.2, left: 0.8 },
+  ];
+  return [-1, 1].flatMap((dir) =>
+    rows.map(({ z, right, left }, i) => ({
+      x: dir * (side + (i % 2) * 0.5),
+      z,
+      size: dir > 0 ? right : left,
+    })),
+  );
+}
+
 /** "1 disponível", "2 disponíveis", "3 reservadas" (counting "unidades"). */
 const STATUS_COUNT: Record<UnitStatus, [string, string]> = {
   disponivel: ["disponível", "disponíveis"],
