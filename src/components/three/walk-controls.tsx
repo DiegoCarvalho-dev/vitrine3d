@@ -19,7 +19,14 @@ import {
   type Segment,
   step,
 } from "@/lib/planta/collision";
-import { findPath, type WalkGrid } from "@/lib/planta/path";
+import {
+  findPath,
+  type Obstacle,
+  reachableFrom,
+  roomFacing,
+  roomSpot,
+  type WalkGrid,
+} from "@/lib/planta/path";
 import type { Point } from "@/lib/validacoes/planta";
 
 // Walking inside the unit at eye height (issues #51 and #108). Phone: tap
@@ -44,7 +51,11 @@ const MAX_PITCH = 1.2; // ~70° up or down
 // Arriving in a room, look a little down: more furniture, less bare wall.
 const ARRIVAL_PITCH = -0.18;
 
-type RoomGoal = { at: Point; facing: Point };
+/** The room to go to: its outline and the furniture to stand clear of. */
+type RoomGoal = {
+  points: readonly Point[];
+  obstacles: readonly Obstacle[];
+};
 
 /**
  * Input shared between the DOM (joystick, drag, keys, mouse) and the 3D
@@ -60,9 +71,9 @@ export class WalkInput {
   private pendingTap: [number, number] | null = null;
   private pendingGoal: RoomGoal | null = null;
 
-  /** Walk to a room chosen by name (#113), then look `facing`. */
-  goTo(at: Point, facing: Point) {
-    this.pendingGoal = { at, facing };
+  /** Walk to a room chosen by name (#113). */
+  goTo(room: RoomGoal) {
+    this.pendingGoal = room;
   }
 
   /** The chosen spot since the last frame (then none). */
@@ -290,14 +301,23 @@ export function WalkControls({
     );
 
     // A room chosen by name: walk there, looking where you go.
+    // Only a spot with a way to it: a room with no door moves nothing.
     const goal = input.takeGoal();
-    if (goal) {
-      route.current = findPath(grid, walls, position.current, goal.at);
-      turning.current = goal.facing;
+    const spot =
+      goal &&
+      roomSpot(
+        reachableFrom(grid, position.current),
+        goal.points,
+        goal.obstacles,
+      );
+    if (goal && spot) {
+      const facing = roomFacing(spot, goal.points);
+      route.current = findPath(grid, walls, position.current, spot);
+      turning.current = facing;
       if (reducedMotion) {
         position.current = route.current.at(-1) ?? position.current;
         route.current = [];
-        yaw.current = yawTo(goal.facing);
+        yaw.current = yawTo(facing);
         pitch.current = ARRIVAL_PITCH;
         turning.current = null;
         onArrive?.(position.current);

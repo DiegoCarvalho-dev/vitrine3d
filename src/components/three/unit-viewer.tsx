@@ -15,7 +15,7 @@ import { MathUtils, type Vector3 } from "three";
 import { blockingSegments, startPoint } from "@/lib/planta/collision";
 import { planFurniture } from "@/lib/planta/furniture";
 import { bounds, isInside } from "@/lib/planta/geometry";
-import { roomFacing, roomSpot, walkGrid } from "@/lib/planta/path";
+import { walkGrid } from "@/lib/planta/path";
 import { formatDecimal } from "@/lib/validacoes/numero";
 import type { Point } from "@/lib/validacoes/planta";
 
@@ -223,18 +223,17 @@ export function UnitViewer({
   );
   const here = rooms.find((r) => r.id === roomId) ?? null;
 
-  // A room chosen by name: walk to a free spot inside it.
+  // A room chosen by name: the walk goes to a free spot inside it.
   const handled = useRef(0);
   useEffect(() => {
     if (!goTo || goTo.seq === handled.current || !grid) return;
     handled.current = goTo.seq;
     const room = rooms.find((r) => r.id === goTo.id);
     if (!room) return;
-    const furniture = planFurniture(rooms, plan)
+    const obstacles = planFurniture(rooms, plan)
       .filter((piece) => piece.blocks)
       .map((piece) => piece.footprint);
-    const spot = roomSpot(grid, room.points, furniture);
-    if (spot) walkInput.goTo(spot, roomFacing(spot, room.points));
+    walkInput.goTo({ points: room.points, obstacles });
   }, [goTo, grid, rooms, plan, walkInput]);
 
   // The instruction fades after a while (it stays for screen readers).

@@ -121,7 +121,8 @@ export function buildUnitGeometry(
     // A baseboard along the pieces that reach the floor: gives depth.
     if (piece.bottom === 0) {
       const base = new BoxGeometry(
-        length + growA + growB,
+        // A hair longer than the wall, so the end faces don't flicker.
+        length + growA + growB + 0.004,
         BASEBOARD_HEIGHT,
         WALL_THICKNESS + 0.02,
       );

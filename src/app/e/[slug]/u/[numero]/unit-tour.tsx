@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize, RotateCw } from "lucide-react";
+import { Maximize, RotateCw, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -104,7 +104,8 @@ export function UnitTour({
 
   /** From the list: walking, always go there; from above, open or close. */
   function chooseRoom(id: string) {
-    if (mode !== "walk") return toggleRoom(id, "lista");
+    // Without WebGL (2D plan) there is nowhere to walk: open or close.
+    if (mode !== "walk" || webgl === false) return toggleRoom(id, "lista");
     setGoTo((last) => ({ id, seq: (last?.seq ?? 0) + 1 }));
     if (selectedId !== id) toggleRoom(id, "lista");
   }
@@ -276,12 +277,22 @@ export function UnitTour({
             className="rounded-lg border bg-card p-4"
             data-testid="room-details"
           >
-            <p className="font-heading font-semibold">
-              {selected.name}{" "}
-              <span className="font-normal text-muted-foreground tabular-nums">
-                · {formatDecimal(selected.area)} m²
-              </span>
-            </p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="font-heading font-semibold">
+                {selected.name}{" "}
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  · {formatDecimal(selected.area)} m²
+                </span>
+              </p>
+              <Button
+                variant="ghost"
+                aria-label="Fechar descrição"
+                className="-mt-3 -mr-3 size-11"
+                onClick={() => setSelectedId(null)}
+              >
+                <X aria-hidden />
+              </Button>
+            </div>
             <p className="mt-1 text-sm whitespace-pre-line text-muted-foreground">
               {selected.description || "Sem descrição para este cômodo."}
             </p>

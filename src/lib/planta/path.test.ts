@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { blockingSegments, collides } from "./collision";
 import { isInside, rectToPolygon } from "./geometry";
-import { clearLine, findPath, roomFacing, roomSpot, walkGrid } from "./path";
+import {
+  clearLine,
+  findPath,
+  reachableFrom,
+  roomFacing,
+  roomSpot,
+  walkGrid,
+} from "./path";
 
 // Sala 0..4 × 0..3 e quarto 4..7 × 0..3, porta automática na parede x = 4.
 const rooms = [
@@ -94,6 +101,30 @@ describe("ir até um cômodo pelo nome (#113)", () => {
     const narrow = rectToPolygon({ x: 0, y: 0, width: 2, depth: 6 });
     const facing = roomFacing([1, 1], narrow);
     expect(facing[1]).toBeGreaterThan(0.9); // o fundo, não as paredes ao lado
+  });
+
+  it("cômodo sem acesso não é destino: o visitante fica onde está", () => {
+    // Um cômodo que não encosta nos outros nunca ganha porta.
+    const apart = [
+      rooms[0],
+      {
+        ...rooms[1],
+        points: rectToPolygon({ x: 5, y: 0, width: 3, depth: 3 }),
+      },
+    ];
+    const closed = blockingSegments(apart, {
+      portas: [],
+      janelas: [],
+      moveis: false,
+    } as Parameters<typeof blockingSegments>[1]);
+    const closedGrid = walkGrid(closed, { x0: 0, y0: 0, x1: 8, y1: 3 });
+    const reach = reachableFrom(closedGrid, [1, 1]);
+    expect(roomSpot(reach, apart[1].points)).toBeNull();
+    expect(roomSpot(reach, apart[0].points)).not.toBeNull();
+    // Com a porta, o quarto é alcançável.
+    expect(
+      roomSpot(reachableFrom(grid, [1, 1]), rooms[1].points),
+    ).not.toBeNull();
   });
 
   it("cômodo sem nenhum espaço livre: nada", () => {

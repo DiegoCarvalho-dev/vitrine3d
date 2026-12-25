@@ -179,6 +179,9 @@ test.describe("Tour da unidade /e/[slug]/u/[numero]", () => {
       timeout: 30_000,
     });
     expect(await axeViolations(anon)).toEqual([]);
+    // A descrição fecha pelo ✕ também durante o passeio.
+    await anon.getByRole("button", { name: "Fechar descrição" }).click();
+    await expect(anon.getByTestId("room-details")).toHaveCount(0);
     await anon.getByRole("button", { name: "Voltar à vista de cima" }).click();
     await expect(anon.locator('[data-mode="top"]')).toBeVisible();
     await expect(labels).toHaveCount(2);

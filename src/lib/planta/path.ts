@@ -153,6 +153,36 @@ export function findPath(
 }
 
 /**
+ * The same grid with only the cells connected to `from` marked as free
+ * (same steps as findPath). A room with no way in has none of them.
+ */
+export function reachableFrom(grid: WalkGrid, from: Point): WalkGrid {
+  const { cols, rows, free } = grid;
+  const reached = new Uint8Array(cols * rows);
+  const [sc, sr] = cellOf(grid, from);
+  const queue = [sr * cols + sc];
+  reached[queue[0]] = 1;
+  for (let head = 0; head < queue.length; head++) {
+    const c = queue[head] % cols;
+    const r = (queue[head] - c) / cols;
+    for (let dr = -1; dr <= 1; dr++)
+      for (let dc = -1; dc <= 1; dc++) {
+        const nc = c + dc;
+        const nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+        const n = nr * cols + nc;
+        if (reached[n] || !free[n]) continue;
+        // No cutting wall corners on a diagonal step.
+        if (dc && dr && (!free[r * cols + nc] || !free[nr * cols + c]))
+          continue;
+        reached[n] = 1;
+        queue.push(n);
+      }
+  }
+  return { ...grid, free: reached };
+}
+
+/**
  * Arriving in a room, where to look: its own longest side, measured against
  * the room's walls only, so the view doesn't go out through the door.
  */
